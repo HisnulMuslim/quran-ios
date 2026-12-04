@@ -98,6 +98,26 @@ class TranslationsRepositoryTests: XCTestCase {
         ].sorted())
     }
 
+    func test_fallsBackToProductionManifestWhenDebugTestManifestReturns404() async throws {
+        let paths = TranslationNetworkManager.paths
+        guard paths.count > 1 else {
+            return
+        }
+
+        let testReq = NetworkManager.request(baseURL: baseURL, path: paths[0], parameters: [])
+        let prodReq = NetworkManager.request(baseURL: baseURL, path: paths[1], parameters: [])
+        let payload = TranslationsResponse(data: translations.map { TranslationResponse($0) })
+
+        session.dataResults[testReq.url!] = .failure(NetworkError.serverError("HTTP 404"))
+        session.dataResults[prodReq.url!] = .success(try JSONEncoder().encode(payload))
+
+        try await service.downloadAndSyncTranslations()
+
+        let localResults = try await retriever.getLocalTranslations()
+        let expectedTranslations = translations.map { expectedTranslation($0, installedVersion: nil) }
+        XCTAssertEqual(localResults, expectedTranslations)
+    }
+
     // MARK: Private
 
     private var session: NetworkSessionFake!

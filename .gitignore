@@ -36,3 +36,6 @@ DerivedData/
 .netrc
 /BuildTools/
 /derived_data
+
+# Firebase config (contains API keys; keep out of the public repo)
+GoogleService-Info*.plist

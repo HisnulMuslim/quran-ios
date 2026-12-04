@@ -186,6 +186,34 @@ class TranslationsUpdaterTests: XCTestCase {
         XCTAssertEqual(notifier.lastNotifiedTranslation?.id, translation.id)
     }
 
+    func test_throttling_honorsRemoteCacheTtlHoursOverrideAndClamps() async throws {
+        preferences.reset()
+
+        // First fetch sets server-supplied cacheTtlHours = 2 (instead of default 24h)
+        try nextResponse(TranslationsResponse(data: [], cacheTtlHours: 2))
+        await updater.updateTranslationsIfNeeded()
+        XCTAssertEqual(preferences.cachedTtlHours, 2)
+        XCTAssertEqual(preferences.effectiveUpdateCheckInterval, 2 * 60 * 60)
+
+        // Reset session results and simulate 1h elapsed -> skipped because < 2h
+        session.dataResults.removeAll()
+        preferences.lastChecked = Date().addingTimeInterval(-1 * 60 * 60)
+        await updater.updateTranslationsIfNeeded()
+        XCTAssertTrue(session.dataResults.isEmpty)
+
+        // Simulate 2h + 30s elapsed -> fetches even though < default 24h!
+        try nextResponse(TranslationsResponse(data: [], cacheTtlHours: 999))
+        preferences.lastChecked = Date().addingTimeInterval(-(2 * 60 * 60 + 30))
+        await updater.updateTranslationsIfNeeded()
+        // Clamped to 168h
+        XCTAssertEqual(preferences.cachedTtlHours, 168)
+        XCTAssertEqual(preferences.effectiveUpdateCheckInterval, 168 * 60 * 60)
+
+        // Zero clamps to 1h
+        preferences.updateCacheTtlHours(0)
+        XCTAssertEqual(preferences.effectiveUpdateCheckInterval, 1 * 60 * 60)
+    }
+
     // MARK: Private
 
     private var updater: TranslationsUpdater!

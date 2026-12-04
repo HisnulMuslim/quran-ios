@@ -6,6 +6,7 @@
 //
 
 import Localization
+import NoorUI
 import SwiftUI
 
 public struct RemoteBackgroundPickerView: View {
@@ -65,16 +66,21 @@ public struct RemoteBackgroundPickerView: View {
     ]
 
     public var body: some View {
-        if #available(iOS 16.0, *) {
-            NavigationStack {
-                mainContent
+        Group {
+            if #available(iOS 16.0, *) {
+                NavigationStack {
+                    mainContent
+                }
+            } else {
+                NavigationView {
+                    mainContent
+                }
+                .navigationViewStyle(.stack)
             }
-        } else {
-            NavigationView {
-                mainContent
-            }
-            .navigationViewStyle(.stack)
         }
+        .populateThemeStyle()
+        .appearanceModeColorSchema()
+        .themedColorScheme()
     }
 
     private var mainContent: some View {
@@ -100,7 +106,7 @@ public struct RemoteBackgroundPickerView: View {
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 32)
                         Button {
-                            Task { await loadCatalog() }
+                            Task { await loadCatalog(forceRefresh: true) }
                         } label: {
                             Text(lChoice(kn: "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ", en: "Try Again", ar: "إعادة المحاولة"))
                                 .font(.system(size: 14, weight: .semibold))

@@ -26,6 +26,7 @@ public struct AyahShareCardView: View {
     let arabicFont: AyahCardArabicFont
     let translationFont: AyahCardTranslationFont
     let photoScale: CGFloat
+    let backgroundTint: CGFloat
     let customImage: UIImage?
     let transparentBackground: Bool
     let exportWidth: CGFloat?
@@ -61,6 +62,7 @@ public struct AyahShareCardView: View {
         arabicFont: AyahCardArabicFont = .uthmanic,
         translationFont: AyahCardTranslationFont = .notoSerif,
         photoScale: CGFloat = 1.0,
+        backgroundTint: CGFloat = 0.5,
         customImage: UIImage? = nil,
         transparentBackground: Bool = false,
         exportWidth: CGFloat? = nil,
@@ -83,6 +85,7 @@ public struct AyahShareCardView: View {
         self.arabicFont = arabicFont
         self.translationFont = translationFont
         self.photoScale = photoScale
+        self.backgroundTint = backgroundTint
         self.customImage = customImage
         self.transparentBackground = transparentBackground
         self.exportWidth = exportWidth
@@ -109,6 +112,36 @@ public struct AyahShareCardView: View {
             return nil
         }
         return customImage
+    }
+
+    public static func resolvedBackgroundScrimOpacities(
+        for tint: CGFloat
+    ) -> (top: Double, mid: Double, bottom: Double) {
+        let t = Double(min(max(tint, 0), 1))
+        let top = t <= 0.5
+            ? 0.06 + (t / 0.5) * 0.50
+            : 0.56 + ((t - 0.5) / 0.5) * 0.34
+        let mid = t <= 0.5
+            ? (t / 0.5) * 0.45
+            : 0.45 + ((t - 0.5) / 0.5) * 0.43
+        let bottom = t <= 0.5
+            ? 0.10 + (t / 0.5) * 0.58
+            : 0.68 + ((t - 0.5) / 0.5) * 0.26
+        return (top, mid, bottom)
+    }
+
+    @ViewBuilder
+    private var backgroundScrimOverlay: some View {
+        let stops = Self.resolvedBackgroundScrimOpacities(for: backgroundTint)
+        LinearGradient(
+            colors: [
+                Color.black.opacity(stops.top),
+                Color.black.opacity(stops.mid),
+                Color.black.opacity(stops.bottom)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
     }
 
     private func loadAppLogo() -> UIImage? {
@@ -398,15 +431,7 @@ public struct AyahShareCardView: View {
         .background(
             ZStack {
                 if transparentBackground {
-                    LinearGradient(
-                        colors: [
-                            Color.black.opacity(0.55),
-                            Color.black.opacity(0.40),
-                            Color.black.opacity(0.65)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
+                    backgroundScrimOverlay
                 } else if let bg = photoBackground {
                     Image(uiImage: bg)
                         .resizable()
@@ -414,17 +439,7 @@ public struct AyahShareCardView: View {
                         .scaleEffect(photoScale)
                         .frame(width: cardWidth, height: cardHeight)
                         .clipped()
-                        .overlay(
-                            LinearGradient(
-                                colors: [
-                                    Color.black.opacity(0.55),
-                                    Color.black.opacity(0.40),
-                                    Color.black.opacity(0.65)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
+                        .overlay(backgroundScrimOverlay)
                 } else {
                     displayTheme.backgroundGradient
 

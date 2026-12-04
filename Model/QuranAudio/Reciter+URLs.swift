@@ -43,13 +43,26 @@ extension Reciter {
             return nil
         }
 
+        if let databaseZipURL {
+            return databaseZipURL
+        }
+
         let audioDatabaseURL = baseURL.appendingPathComponent(Self.audioRemotePath)
         return audioDatabaseURL.appendingPathComponent(databaseFileName)
             .appendingPathExtension(Files.databaseRemoteFileExtension)
     }
 
     public func remoteURL(sura: Sura) -> URL {
-        let fileName = sura.suraNumber.as3DigitString()
+        let suraNum = sura.suraNumber
+        let fileName = suraNum.as3DigitString()
+        if let audioURLPattern, !audioURLPattern.isEmpty {
+            let formatted = audioURLPattern
+                .replacingOccurrences(of: "%03d", with: fileName)
+                .replacingOccurrences(of: "%d", with: "\(suraNum)")
+            if let formattedURL = URL(string: formatted) {
+                return formattedURL
+            }
+        }
         return audioURL.appendingPathComponent(fileName)
             .appendingPathExtension(Files.audioExtension)
     }

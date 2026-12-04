@@ -79,8 +79,21 @@ public struct RemoteAyahBackgroundItem: Codable, Identifiable, Equatable {
 
 public struct RemoteAyahBackgroundCatalog: Codable {
     public let version: Int
+    public let cacheTtlHours: Int?
     public let backgrounds: [RemoteAyahBackgroundItem]
     public let videos: [RemoteAyahBackgroundItem]?
+
+    public init(
+        version: Int,
+        cacheTtlHours: Int? = nil,
+        backgrounds: [RemoteAyahBackgroundItem],
+        videos: [RemoteAyahBackgroundItem]? = nil
+    ) {
+        self.version = version
+        self.cacheTtlHours = cacheTtlHours
+        self.backgrounds = backgrounds
+        self.videos = videos
+    }
 
     public var allItems: [RemoteAyahBackgroundItem] {
         var seen = Set<String>()

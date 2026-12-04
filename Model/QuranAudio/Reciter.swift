@@ -35,7 +35,18 @@ public struct Reciter: Hashable, Identifiable, Sendable {
 
     // MARK: Lifecycle
 
-    public init(id: Int, nameKey: String, directory: String, audioURL: URL, audioType: AudioType, hasGaplessAlternative: Bool, category: Category) {
+    public init(
+        id: Int,
+        nameKey: String,
+        directory: String,
+        audioURL: URL,
+        audioType: AudioType,
+        hasGaplessAlternative: Bool,
+        category: Category,
+        customLocalizedName: String? = nil,
+        audioURLPattern: String? = nil,
+        databaseZipURL: URL? = nil
+    ) {
         self.id = id
         self.nameKey = nameKey
         self.directory = directory
@@ -43,6 +54,9 @@ public struct Reciter: Hashable, Identifiable, Sendable {
         self.audioType = audioType
         self.hasGaplessAlternative = hasGaplessAlternative
         self.category = category
+        self.customLocalizedName = customLocalizedName
+        self.audioURLPattern = audioURLPattern
+        self.databaseZipURL = databaseZipURL
     }
 
     // MARK: Public
@@ -55,4 +69,7 @@ public struct Reciter: Hashable, Identifiable, Sendable {
     public let category: Category
 
     public let directory: String
+    public let customLocalizedName: String?
+    public let audioURLPattern: String?
+    public let databaseZipURL: URL?
 }

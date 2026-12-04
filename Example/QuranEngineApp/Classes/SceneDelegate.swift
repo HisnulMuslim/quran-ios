@@ -33,6 +33,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         launchStartup?.launch(from: window)
 
         self.launchStartup = launchStartup
+        PushNotificationManager.shared.onRoute = { [weak self] route in
+            self?.launchStartup?.handle(route: route)
+        }
 
         NotificationCenter.default.addObserver(
             self,

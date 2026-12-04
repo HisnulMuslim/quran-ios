@@ -10,6 +10,9 @@ import QuranAudio
 
 extension Reciter {
     public var localizedName: String {
-        l(nameKey, table: .readers)
+        if let customLocalizedName, !customLocalizedName.isEmpty {
+            return customLocalizedName
+        }
+        return l(nameKey, table: .readers)
     }
 }

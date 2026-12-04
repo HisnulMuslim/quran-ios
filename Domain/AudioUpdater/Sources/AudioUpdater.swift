@@ -52,7 +52,7 @@ public final class AudioUpdater {
         if let lastChecked {
             let today = time.now
             let timePassed = today.timeIntervalSince(lastChecked)
-            if timePassed < AudioUpdatePreferences.updateCheckInterval {
+            if timePassed < preferences.effectiveUpdateCheckInterval {
                 return
             }
         }
@@ -63,6 +63,9 @@ public final class AudioUpdater {
         do {
             let updates = try await networkService.getAudioUpdates(revision: lastRevision)
             updateLastChecked()
+            if let updates {
+                preferences.updateCacheTtlHours(updates.cacheTtlHours)
+            }
             await update(updates)
         } catch {
             crasher.recordError(error, reason: "Audio Update request failed.")

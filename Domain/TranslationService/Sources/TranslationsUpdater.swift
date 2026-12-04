@@ -74,7 +74,7 @@ public final class TranslationsUpdater {
         if !bypassThrottle {
             if let lastChecked = preferences.lastChecked {
                 let timePassed = Date().timeIntervalSince(lastChecked)
-                if timePassed < TranslationUpdatePreferences.updateCheckInterval {
+                if timePassed < preferences.effectiveUpdateCheckInterval {
                     logger.info("TranslationsUpdater: Checked recently. Skipping automatic check.")
                     return
                 }

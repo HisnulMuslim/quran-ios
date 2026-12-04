@@ -7,12 +7,15 @@
 
 import AVFoundation
 import Localization
+import NoorUI
 import SwiftUI
 import UIx
 
 public struct AyahShareImageView: View {
     @ObservedObject var viewModel: AyahShareImageViewModel
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showingRemoteGallery = false
     @State private var hostViewController: UIViewController?
     let onDismiss: () -> Void
@@ -20,6 +23,12 @@ public struct AyahShareImageView: View {
     public init(viewModel: AyahShareImageViewModel, onDismiss: @escaping () -> Void) {
         self.viewModel = viewModel
         self.onDismiss = onDismiss
+    }
+
+    private var adaptiveEmeraldAccent: Color {
+        colorScheme == .dark
+            ? Color(red: 0.25, green: 0.78, blue: 0.60)
+            : Color(red: 0.055, green: 0.353, blue: 0.278)
     }
 
     private var activeTextColorScheme: AyahCardTextColorScheme {
@@ -40,6 +49,9 @@ public struct AyahShareImageView: View {
             }
         }
         .background(UIViewControllerReader(viewController: $hostViewController))
+        .populateThemeStyle()
+        .appearanceModeColorSchema()
+        .themedColorScheme()
     }
 
     private var mainContent: some View {
@@ -52,9 +64,16 @@ public struct AyahShareImageView: View {
                 } else if let cardData = viewModel.displayedCardData ?? viewModel.cardData {
                     if horizontalSizeClass == .regular {
                         HStack(spacing: 0) {
-                            pinnedPreview(cardData: cardData)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .background(Color(UIColor.systemGroupedBackground))
+                            VStack(spacing: 10) {
+                                pinnedPreview(cardData: cardData)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                if viewModel.isVideoMode {
+                                    videoPreviewActionBar(cardData: cardData)
+                                        .padding(.bottom, 10)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .background(Color(UIColor.systemGroupedBackground))
 
                             Divider()
 
@@ -63,12 +82,21 @@ public struct AyahShareImageView: View {
                         }
                     } else {
                         GeometryReader { outerGeo in
-                            let previewHeight = min(max(outerGeo.size.height * 0.42, 240), 340)
+                            let stageHeight = viewModel.isVideoMode
+                                ? min(max(outerGeo.size.height * 0.46, 250), 372)
+                                : min(max(outerGeo.size.height * 0.42, 236), 340)
                             VStack(spacing: 0) {
-                                pinnedPreview(cardData: cardData)
-                                    .frame(height: previewHeight)
-                                    .frame(maxWidth: .infinity)
-                                    .background(Color(UIColor.systemGroupedBackground))
+                                VStack(spacing: 6) {
+                                    pinnedPreview(cardData: cardData)
+                                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                    if viewModel.isVideoMode {
+                                        videoPreviewActionBar(cardData: cardData)
+                                            .padding(.bottom, 8)
+                                    }
+                                }
+                                .frame(height: stageHeight)
+                                .frame(maxWidth: .infinity)
+                                .background(Color(UIColor.systemGroupedBackground))
 
                                 Divider()
 
@@ -123,8 +151,16 @@ public struct AyahShareImageView: View {
             .onDisappear {
                 viewModel.stopAudioPreview()
             }
+            .onChange(of: scenePhase) { newPhase in
+                if newPhase != .active {
+                    viewModel.stopAudioPreview()
+                }
+            }
             .sheet(isPresented: $showingRemoteGallery) {
                 RemoteBackgroundPickerView(viewModel: viewModel, isPresented: $showingRemoteGallery)
+                    .populateThemeStyle()
+                    .appearanceModeColorSchema()
+                    .themedColorScheme()
             }
             .alert(isPresented: Binding(
                 get: { viewModel.errorAlertMessage != nil },
@@ -156,9 +192,8 @@ public struct AyahShareImageView: View {
                 height: viewModel.selectedAspectRatio.height(for: 330)
             )
             let availW = max(1, geo.size.width - 28)
-            let availH = max(1, geo.size.height - 20)
+            let availH = max(1, geo.size.height - 16)
             let fitScale = min(availW / baseSize.width, availH / baseSize.height, 1.15)
-            let slideCount = viewModel.cardData?.ayahSlides.count ?? cardData.ayahSlides.count
 
             ZStack {
                 if viewModel.isLiveVideoBackground {
@@ -197,6 +232,7 @@ public struct AyahShareImageView: View {
                     arabicFont: viewModel.arabicFont,
                     translationFont: viewModel.translationFont,
                     photoScale: viewModel.photoScale,
+                    backgroundTint: viewModel.backgroundTint,
                     customImage: viewModel.customBackgroundImage,
                     transparentBackground: viewModel.isLiveVideoBackground,
                     isExport: false
@@ -213,71 +249,144 @@ public struct AyahShareImageView: View {
                     .frame(width: baseSize.width, height: baseSize.height)
                     .allowsHitTesting(false)
                 }
-
-                if viewModel.isVideoMode {
-                    // Top-right badge: MP4 (+ multi-ayah slide index when synced)
-                    HStack(spacing: 4) {
-                        Image(systemName: "video.fill")
-                            .font(.system(size: 9.5, weight: .bold))
-                        if viewModel.syncAyahWithAudio && slideCount > 1 {
-                            Text("\(viewModel.activePreviewSlideIndex + 1)/\(slideCount) · MP4")
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        } else {
-                            Text("MP4")
-                                .font(.system(size: 10, weight: .bold, design: .monospaced))
-                        }
-                    }
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Capsule().fill(Color.black.opacity(0.65)))
-                    .padding(10)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .allowsHitTesting(false)
-
-                    // Bottom-center Play/Stop reciter preview button (sits above permanent Store+QR footer)
-                    Button {
-                        viewModel.toggleAudioPreview()
-                    } label: {
-                        HStack(spacing: 6) {
-                            if viewModel.isLoadingAudioPreview {
-                                ProgressView()
-                                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                                    .scaleEffect(0.75)
-                            } else {
-                                Image(systemName: viewModel.isPlayingAudioPreview ? "stop.fill" : "play.fill")
-                                    .font(.system(size: 11, weight: .bold))
-                            }
-                            Text(
-                                viewModel.isPlayingAudioPreview
-                                    ? lChoice(kn: "ನಿಲ್ಲಿಸಿ", en: "Stop Preview", ar: "إيقاف المعاينة")
-                                    : lChoice(kn: "ಪಠಣ ಕೇಳಿ", en: "Preview Recitation", ar: "معاينة التلاوة")
-                            )
-                            .font(.system(size: 11.5, weight: .semibold))
-                        }
-                        .foregroundColor(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(
-                            Capsule()
-                                .fill(Color.black.opacity(0.72))
-                        )
-                        .overlay(
-                            Capsule()
-                                .stroke(Color.white.opacity(0.28), lineWidth: 1)
-                        )
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.bottom, 58)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                }
             }
             .frame(width: baseSize.width, height: baseSize.height)
             .scaleEffect(fitScale)
             .frame(width: baseSize.width * fitScale, height: baseSize.height * fitScale)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    @ViewBuilder
+    private func videoPreviewActionBar(cardData: AyahCardData) -> some View {
+        let slideCount = viewModel.cardData?.ayahSlides.count ?? cardData.ayahSlides.count
+        let reciterOrActionTitle: String = {
+            if viewModel.isLoadingAudioPreview {
+                return lChoice(kn: "ಡೌನ್‌ಲೋಡ್...", en: "Loading...", ar: "جارٍ التحميل...")
+            }
+            if let reciter = viewModel.selectedReciterName, !reciter.isEmpty {
+                if viewModel.isPlayingAudioPreview {
+                    return lChoice(kn: "ನಿಲ್ಲಿಸಿ · \(reciter)", en: "Stop · \(reciter)", ar: "إيقاف · \(reciter)")
+                } else if viewModel.isAudioCachedForSelectedReciter {
+                    return lChoice(kn: "ಕೇಳಿ · \(reciter)", en: "Preview · \(reciter)", ar: "معاينة · \(reciter)")
+                } else {
+                    return lChoice(kn: "ಲೋಡ್ ಮಾಡಿ · \(reciter)", en: "Load · \(reciter)", ar: "تحميل · \(reciter)")
+                }
+            }
+            return viewModel.isPlayingAudioPreview
+                ? lChoice(kn: "ನಿಲ್ಲಿಸಿ", en: "Stop Preview", ar: "إيقاف المعاينة")
+                : lChoice(kn: "ಪಠಣ ಕೇಳಿ", en: "Preview Recitation", ar: "معاينة التلاوة")
+        }()
+
+        HStack(spacing: 8) {
+            Button {
+                viewModel.toggleAudioPreview()
+            } label: {
+                HStack(spacing: 6) {
+                    if viewModel.isLoadingAudioPreview {
+                        ProgressView()
+                            .progressViewStyle(CircularProgressViewStyle(tint: viewModel.isPlayingAudioPreview ? .white : adaptiveEmeraldAccent))
+                            .scaleEffect(0.75)
+                    } else {
+                        Image(systemName: viewModel.isPlayingAudioPreview ? "stop.fill" : "play.fill")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(viewModel.isPlayingAudioPreview ? .white : adaptiveEmeraldAccent)
+                    }
+                    Text(reciterOrActionTitle)
+                        .font(.system(size: 12, weight: .semibold))
+                        .lineLimit(1)
+                }
+                .foregroundColor(viewModel.isPlayingAudioPreview ? .white : .primary)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(
+                    Capsule()
+                        .fill(
+                            viewModel.isPlayingAudioPreview
+                                ? Color(red: 0.055, green: 0.353, blue: 0.278)
+                                : Color(UIColor.secondarySystemGroupedBackground)
+                        )
+                )
+                .overlay(
+                    Capsule()
+                        .stroke(
+                            viewModel.isPlayingAudioPreview ? Color.clear : Color(UIColor.separator).opacity(0.6),
+                            lineWidth: 1
+                        )
+                )
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                viewModel.togglePreviewMute()
+            } label: {
+                let mutedTint = Color(red: 0.71, green: 0.33, blue: 0.04)
+                HStack(spacing: 5) {
+                    Image(systemName: viewModel.isPreviewMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(viewModel.isPreviewMuted ? mutedTint : adaptiveEmeraldAccent)
+                    if viewModel.isPreviewMuted {
+                        Text(lChoice(kn: "ಮ್ಯೂಟ್", en: "Muted", ar: "صامت"))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundColor(mutedTint)
+                            .lineLimit(1)
+                    }
+                }
+                .padding(.horizontal, viewModel.isPreviewMuted ? 12 : 11)
+                .padding(.vertical, 7)
+                .background(
+                    Capsule()
+                        .fill(
+                            viewModel.isPreviewMuted
+                                ? Color(red: 0.71, green: 0.33, blue: 0.04).opacity(0.16)
+                                : Color(UIColor.secondarySystemGroupedBackground)
+                        )
+                )
+                .overlay(
+                    Capsule()
+                        .stroke(
+                            viewModel.isPreviewMuted
+                                ? Color(red: 0.85, green: 0.47, blue: 0.02).opacity(0.6)
+                                : Color(UIColor.separator).opacity(0.6),
+                            lineWidth: 1
+                        )
+                )
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                viewModel.isPreviewMuted
+                    ? lChoice(kn: "ಧ್ವನಿ ಆನ್ ಮಾಡಿ", en: "Unmute preview", ar: "إلغاء كتم المعاينة")
+                    : lChoice(kn: "ಧ್ವನಿ ಮ್ಯೂಟ್ ಮಾಡಿ", en: "Mute preview", ar: "كتم المعاينة")
+            )
+
+            HStack(spacing: 4) {
+                Image(systemName: "video.fill")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundColor(adaptiveEmeraldAccent)
+                if viewModel.syncAyahWithAudio && slideCount > 1 {
+                    Text("\(viewModel.activePreviewSlideIndex + 1)/\(slideCount)")
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundColor(.secondary)
+                } else {
+                    Text("MP4")
+                        .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                        .foregroundColor(.secondary)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(
+                Capsule()
+                    .fill(Color(UIColor.secondarySystemGroupedBackground))
+            )
+            .overlay(
+                Capsule()
+                    .stroke(Color(UIColor.separator).opacity(0.6), lineWidth: 1)
+            )
+        }
+        .padding(.horizontal, 16)
     }
 
 
@@ -335,37 +444,49 @@ public struct AyahShareImageView: View {
                                                 .font(.system(size: 12))
                                                 .foregroundColor(.secondary)
                                         } else {
-                                            ScrollView(.horizontal, showsIndicators: false) {
-                                                HStack(spacing: 8) {
-                                                    ForEach(viewModel.availableReciters) { reciter in
-                                                        let isSelected = viewModel.selectedReciterId == reciter.id
-                                                        Button {
-                                                            if viewModel.selectedReciterId != reciter.id {
-                                                                viewModel.stopAudioPreview()
-                                                                viewModel.selectedReciterId = reciter.id
-                                                            }
-                                                        } label: {
-                                                            HStack(spacing: 5) {
-                                                                if isSelected {
-                                                                    Image(systemName: "checkmark.circle.fill")
-                                                                        .font(.system(size: 11))
+                                            ScrollViewReader { proxy in
+                                                ScrollView(.horizontal, showsIndicators: false) {
+                                                    HStack(spacing: 8) {
+                                                        ForEach(viewModel.availableReciters) { reciter in
+                                                            let isSelected = viewModel.selectedReciterId == reciter.id
+                                                            Button {
+                                                                viewModel.selectReciter(reciter)
+                                                            } label: {
+                                                                HStack(spacing: 5) {
+                                                                    if isSelected {
+                                                                        Image(systemName: "checkmark.circle.fill")
+                                                                            .font(.system(size: 11))
+                                                                    }
+                                                                    Text(reciter.name)
+                                                                        .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
+                                                                        .lineLimit(1)
                                                                 }
-                                                                Text(reciter.name)
-                                                                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
-                                                                    .lineLimit(1)
+                                                                .padding(.horizontal, 12)
+                                                                .padding(.vertical, 7)
+                                                                .background(
+                                                                    Capsule()
+                                                                        .fill(isSelected ? Color.accentColor : Color(UIColor.tertiarySystemGroupedBackground))
+                                                                )
+                                                                .foregroundColor(isSelected ? .white : .primary)
                                                             }
-                                                            .padding(.horizontal, 12)
-                                                            .padding(.vertical, 7)
-                                                            .background(
-                                                                Capsule()
-                                                                    .fill(isSelected ? Color.accentColor : Color(UIColor.tertiarySystemGroupedBackground))
-                                                            )
-                                                            .foregroundColor(isSelected ? .white : .primary)
+                                                            .buttonStyle(.plain)
+                                                            .id(reciter.id)
                                                         }
-                                                        .buttonStyle(.plain)
+                                                    }
+                                                    .padding(.vertical, 2)
+                                                }
+                                                .onAppear {
+                                                    if let selectedId = viewModel.selectedReciterId {
+                                                        proxy.scrollTo(selectedId, anchor: .center)
                                                     }
                                                 }
-                                                .padding(.vertical, 2)
+                                                .onChange(of: viewModel.selectedReciterId) { selectedId in
+                                                    if let selectedId {
+                                                        withAnimation(.easeInOut(duration: 0.2)) {
+                                                            proxy.scrollTo(selectedId, anchor: .center)
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -506,9 +627,12 @@ public struct AyahShareImageView: View {
                                     )
 
                                     if viewModel.customBackgroundImage != nil {
-                                        BackgroundZoomControl(
+                                        BackgroundStepperControl(
+                                            systemImage: "arrow.up.left.and.arrow.down.right",
                                             label: lChoice(kn: "ಫೋಟೋ ಜೂಮ್", en: "Photo Zoom", ar: "تكبير الصورة"),
-                                            scale: $viewModel.photoScale
+                                            value: $viewModel.photoScale,
+                                            range: 1.0...2.0,
+                                            step: 0.1
                                         )
                                     }
                                 } else if viewModel.isVideoMode {
@@ -531,11 +655,25 @@ public struct AyahShareImageView: View {
                                     )
 
                                     if viewModel.isLiveVideoBackground {
-                                        BackgroundZoomControl(
+                                        BackgroundStepperControl(
+                                            systemImage: "arrow.up.left.and.arrow.down.right",
                                             label: lChoice(kn: "ವೀಡಿಯೊ ಜೂಮ್", en: "Video Zoom", ar: "تكبير الفيديو"),
-                                            scale: $viewModel.photoScale
+                                            value: $viewModel.photoScale,
+                                            range: 1.0...2.0,
+                                            step: 0.1
                                         )
                                     }
+                                }
+
+                                if (viewModel.backgroundMode == 1 && viewModel.customBackgroundImage != nil) ||
+                                    viewModel.isLiveVideoBackground {
+                                    BackgroundStepperControl(
+                                        systemImage: "circle.lefthalf.filled",
+                                        label: lChoice(kn: "ಹಿನ್ನೆಲೆ ಟಿಂಟ್", en: "Background Tint", ar: "تعتيم الخلفية"),
+                                        value: $viewModel.backgroundTint,
+                                        range: 0.0...1.0,
+                                        step: 0.1
+                                    )
                                 }
                             }
                             .frame(maxWidth: .infinity)
@@ -1161,14 +1299,25 @@ private struct CloudBackgroundSwatchesRow: View {
     }
 }
 
-private struct BackgroundZoomControl: View {
+private struct BackgroundStepperControl: View {
+    let systemImage: String
     let label: String
-    @Binding var scale: CGFloat
+    @Binding var value: CGFloat
+    let range: ClosedRange<CGFloat>
+    let step: CGFloat
+
+    private var canDecrease: Bool {
+        value > range.lowerBound + step * 0.5
+    }
+
+    private var canIncrease: Bool {
+        value < range.upperBound - step * 0.5
+    }
 
     var body: some View {
         HStack {
             HStack(spacing: 6) {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                Image(systemName: systemImage)
                     .font(.system(size: 13))
                     .foregroundColor(.secondary)
                 Text(label)
@@ -1179,9 +1328,10 @@ private struct BackgroundZoomControl: View {
 
             HStack(spacing: 12) {
                 Button {
-                    if scale > 1.05 {
+                    if canDecrease {
                         withAnimation(.easeInOut(duration: 0.15)) {
-                            scale = max(1.0, (scale * 10 - 1).rounded() / 10)
+                            let next = ((value - step) / step).rounded() * step
+                            value = max(range.lowerBound, next)
                         }
                     }
                 } label: {
@@ -1192,15 +1342,18 @@ private struct BackgroundZoomControl: View {
                         .cornerRadius(6)
                 }
                 .buttonStyle(.plain)
+                .disabled(!canDecrease)
+                .opacity(canDecrease ? 1.0 : 0.45)
 
-                Text("\(Int(round(scale * 100)))%")
+                Text("\(Int(round(value * 100)))%")
                     .font(.system(size: 12, weight: .semibold, design: .monospaced))
                     .frame(width: 44)
 
                 Button {
-                    if scale < 1.95 {
+                    if canIncrease {
                         withAnimation(.easeInOut(duration: 0.15)) {
-                            scale = min(2.0, (scale * 10 + 1).rounded() / 10)
+                            let next = ((value + step) / step).rounded() * step
+                            value = min(range.upperBound, next)
                         }
                     }
                 } label: {
@@ -1211,6 +1364,8 @@ private struct BackgroundZoomControl: View {
                         .cornerRadius(6)
                 }
                 .buttonStyle(.plain)
+                .disabled(!canIncrease)
+                .opacity(canIncrease ? 1.0 : 0.45)
             }
         }
         .padding(.horizontal, 16)

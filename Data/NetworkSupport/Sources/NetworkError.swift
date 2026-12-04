@@ -27,6 +27,15 @@ public enum NetworkError: Error {
 
     case serverError(String)
 
+    public static func isMissingHTTPResource(_ error: Error) -> Bool {
+        if case .serverError(let message) = error as? NetworkError {
+            return message.contains("HTTP 404") ||
+                message.contains("HTTP 403") ||
+                message.contains("HTTP 304")
+        }
+        return false
+    }
+
     // MARK: Lifecycle
 
     public init(error: Error) {

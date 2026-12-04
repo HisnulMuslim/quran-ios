@@ -15,13 +15,27 @@ struct AudioUpdatesNetworkManager {
         #endif
     }
 
+    static func paths(revision: Int) -> [String] {
+        #if DEBUG
+            return [
+                "/data/api-test/audio_updates/audio_updates_v\(revision).json",
+                "/data/api/audio_updates/audio_updates_v\(revision).json",
+            ]
+        #else
+            return ["/data/api/audio_updates/audio_updates_v\(revision).json"]
+        #endif
+    }
+
     func getAudioUpdates(revision: Int) async throws -> AudioUpdates? {
-        let path = Self.path(revision: revision)
+        let candidatePaths = Self.paths(revision: revision)
         do {
-            let data = try await networkManager.request(path)
+            let data = try await networkManager.requestWithFallbackPaths(candidatePaths)
             return try parse(data: data)
         } catch is DecodingError {
             logger.info("AudioUpdatesNetworkManager: Failed to decode updates JSON (likely 404/no updates). Returning nil.")
+            return nil
+        } catch where NetworkError.isMissingHTTPResource(error) {
+            logger.info("AudioUpdatesNetworkManager: No audio updates manifest available yet (\(error)). Returning nil.")
             return nil
         } catch {
             throw error

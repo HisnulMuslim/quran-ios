@@ -77,6 +77,12 @@ public struct AyahAudioPreviewSession {
     public let qariName: String
 }
 
+public struct AyahPreviewAudioEligibility: Equatable, Sendable {
+    public let canAutoPlay: Bool
+    public let isCachedLocally: Bool
+    public let isGapless: Bool
+}
+
 public final class AyahVideoExporter {
     public static let whatsappSlowSafeMaxBytes: Double = 55_000_000
     public static let highTierMinRamBytes: UInt64 = 3_800_000_000 // 4 GB+ iPhones (11+), iPads, and all 8 GB+ Apple Silicon Macs
@@ -156,7 +162,90 @@ public final class AyahVideoExporter {
         if let exact = options.first(where: { $0.id == prefId }) {
             return exact.id
         }
-        return options.first?.id ?? 0
+        let reciters = options.map(\.reciter)
+        return ReciterDataRetriever().getDefaultReciterId(in: reciters) ?? options.first?.id ?? 0
+    }
+
+    // MARK: - Preview Eligibility & Cache Check
+
+    public static func shouldAutoPlayShareVideo(
+        isCachedLocally: Bool,
+        isGapless: Bool,
+        suras: [Int],
+        ayahCount: Int
+    ) -> Bool {
+        if isCachedLocally { return true }
+        let distinctSuras = Set(suras)
+        guard distinctSuras.count == 1, let singleSura = distinctSuras.first else {
+            return false
+        }
+        if !isGapless {
+            return ayahCount > 0 && ayahCount <= 3
+        }
+        // Al-Fatihah (1) and short late Surahs (95..114) are small (~200–900 KB) even for gapless reciters.
+        return singleSura == 1 || (singleSura >= 95 && ayahCount <= 7)
+    }
+
+    public func checkPreviewAudioEligibility(
+        for verses: [AyahNumber],
+        reciterId: Int?
+    ) async -> AyahPreviewAudioEligibility {
+        guard !verses.isEmpty else {
+            return AyahPreviewAudioEligibility(canAutoPlay: false, isCachedLocally: false, isGapless: false)
+        }
+        let options = await getAvailableReciters()
+        let targetId = reciterId ?? getDefaultReciterId(from: options)
+        guard let option = options.first(where: { $0.id == targetId }) ?? options.first else {
+            return AyahPreviewAudioEligibility(canAutoPlay: false, isCachedLocally: false, isGapless: false)
+        }
+
+        let isCached = areAudioFilesCachedLocally(for: verses, reciter: option.reciter)
+        let suras = verses.map { $0.sura.suraNumber }
+        let canAutoPlay = Self.shouldAutoPlayShareVideo(
+            isCachedLocally: isCached,
+            isGapless: option.isGapped == false,
+            suras: suras,
+            ayahCount: verses.count
+        )
+        return AyahPreviewAudioEligibility(
+            canAutoPlay: canAutoPlay,
+            isCachedLocally: isCached,
+            isGapless: !option.isGapped
+        )
+    }
+
+    private func areAudioFilesCachedLocally(for verses: [AyahNumber], reciter: Reciter) -> Bool {
+        guard !verses.isEmpty else { return false }
+        switch reciter.audioType {
+        case .gapless:
+            guard let dbURL = reciter.localDatabasePath?.url,
+                  dbURL.isReachable,
+                  fileByteSize(dbURL) > 0 else {
+                return false
+            }
+            for sura in Set(verses.map(\.sura)) {
+                let suraURL = reciter.localURL(sura: sura).url
+                if !suraURL.isReachable || fileByteSize(suraURL) <= 0 {
+                    return false
+                }
+            }
+            return true
+        case .gapped:
+            for (idx, ayah) in verses.enumerated() {
+                let prevSura = idx > 0 ? verses[idx - 1].sura : nil
+                if ayah == ayah.sura.firstVerse && ayah.sura.startsWithBesmAllah && prevSura != ayah.sura {
+                    let basmalaURL = reciter.localURL(ayah: ayah.quran.firstVerse).url
+                    if !basmalaURL.isReachable || fileByteSize(basmalaURL) <= 0 {
+                        return false
+                    }
+                }
+                let ayahURL = reciter.localURL(ayah: ayah).url
+                if !ayahURL.isReachable || fileByteSize(ayahURL) <= 0 {
+                    return false
+                }
+            }
+            return true
+        }
     }
 
     // MARK: - Audio & Timing Resolution
@@ -459,7 +548,16 @@ public final class AyahVideoExporter {
                 try? FileManager.default.removeItem(at: file)
             }
         }
-        let outURL = shareDir.appendingPathComponent("Quran_Ayah_\(Int(Date().timeIntervalSince1970 * 1000)).mp4")
+        let firstCue = segment.ayahCues.first
+        let lastCue = segment.ayahCues.last
+        let outFileName = AyahCardRenderer.standardizedExportFileName(
+            fileExtension: "mp4",
+            startSura: firstCue?.suraNumber ?? 0,
+            startAyah: firstCue?.ayahNumber ?? 0,
+            endSura: lastCue?.suraNumber ?? 0,
+            endAyah: lastCue?.ayahNumber ?? 0
+        )
+        let outURL = shareDir.appendingPathComponent(outFileName)
         try? FileManager.default.removeItem(at: outURL)
 
         try await writeMP4(

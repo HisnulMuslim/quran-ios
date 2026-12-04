@@ -21,6 +21,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
         FontName.registerFonts()
         LoggingSystem.bootstrap(StreamLogHandler.standardError)
+        PushNotificationManager.shared.configure()
 
         Task {
             // Eagerly load download manager to handle any background downloads.
@@ -56,6 +57,20 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     ) {
         let downloadManager = container.downloadManager
         downloadManager.setBackgroundSessionCompletion(completionHandler)
+    }
+
+    func application(
+        _ application: UIApplication,
+        didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+    ) {
+        PushNotificationManager.shared.didRegisterForRemoteNotifications(deviceToken: deviceToken)
+    }
+
+    func application(
+        _ application: UIApplication,
+        didFailToRegisterForRemoteNotificationsWithError error: Error
+    ) {
+        print("Failed to register for remote notifications: \(error)")
     }
 
     // MARK: Private

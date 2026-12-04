@@ -70,6 +70,7 @@ public struct LaunchBuilder {
         )
 
         return LaunchStartup(
+            container: container,
             appBuilder: AppBuilder(container: container),
             baseURL: container.appHost,
             audioUpdater: audioUpdater,
