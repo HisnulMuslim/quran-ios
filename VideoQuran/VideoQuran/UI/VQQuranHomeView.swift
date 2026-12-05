@@ -536,7 +536,7 @@ struct VQMoreMenu: View {
             Button { router.sheet = .saved } label: { Label("Saved & Tags", systemImage: "bookmark") }
             Button { router.sheet = .jump(nil) } label: { Label("Jump to Ayah", systemImage: "arrow.uturn.right") }
             Button { router.sheet = .khatmah } label: { Label("Reading Plan", systemImage: "calendar.badge.checkmark") }
-            Button { router.sheet = .journal } label: { Label("My Qur’an Journal", systemImage: "chart.bar.xaxis") }
+            Button { router.sheet = .journal } label: { Label("My Qur’an Journey", systemImage: "map") }
             Divider()
             Button { VQAppInfo.rateApp(openURL) } label: { Label("Rate App", systemImage: "star") }
             Button { VQAppInfo.shareApp() } label: { Label("Share App", systemImage: "square.and.arrow.up") }

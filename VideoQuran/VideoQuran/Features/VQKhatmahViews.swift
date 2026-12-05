@@ -101,7 +101,7 @@ struct VQKhatmahHomeCard: View {
         VStack(alignment: .leading, spacing: 4) {
             if let milestone = VQMilestones.line(for: day) {
                 Label(milestone, systemImage: "flag.checkered")
-                    .font(.caption.weight(.semibold)).foregroundStyle(vqGold)
+                    .font(.caption.weight(.semibold)).foregroundStyle(vq.isDark ? vqGold : hex(0x8A6A1F))
             }
             if let line = VQMotivation.line(for: day, showHasanat: showHasanat, now: now) {
                 Text(line).font(.caption).foregroundStyle(vq.textSecondary).fixedSize(horizontal: false, vertical: true)

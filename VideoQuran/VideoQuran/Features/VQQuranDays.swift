@@ -24,9 +24,70 @@ final class VQQuranDays: ObservableObject {
     private let key = "vq.quranDays"
 
     @Published private(set) var markedDays: Set<String>
+    /// Surahs read or listened to, per day (kept 60 days) and ever.
+    @Published private(set) var surahLog: [String: [Int]]
+    @Published private(set) var surahsEver: Set<Int>
+    /// Hasanat estimated for Reading Plan pages read, per day (Tirmidhi 2910).
+    @Published private(set) var hasanatLog: [String: Int]
 
     private init() {
         markedDays = Set((defaults.string(forKey: key) ?? "").split(separator: ",").map(String.init))
+        surahLog = defaults.dictionary(forKey: "vq.surahLog") as? [String: [Int]] ?? [:]
+        surahsEver = Set(defaults.array(forKey: "vq.surahsEver") as? [Int] ?? [])
+        hasanatLog = defaults.dictionary(forKey: "vq.hasanatLog") as? [String: Int] ?? [:]
+    }
+
+    // MARK: Journey records
+
+    func recordSurah(_ sura: Int, date: Date = Date()) {
+        guard (1 ... 114).contains(sura) else { return }
+        let today = VQKhatmahEngine.dateKey(date)
+        if !surahsEver.contains(sura) {
+            surahsEver.insert(sura)
+            defaults.set(surahsEver.sorted(), forKey: "vq.surahsEver")
+        }
+        guard !(surahLog[today] ?? []).contains(sura) else { return }
+        surahLog[today, default: []].append(sura)
+        let cutoff = VQKhatmahEngine.addDays(today, -60)
+        surahLog = surahLog.filter { $0.key >= cutoff }
+        defaults.set(surahLog, forKey: "vq.surahLog")
+    }
+
+    func recordPage(_ page: Int) {
+        guard let verses = VQQuranRepository.shared.page(page)?.verses else { return }
+        for sura in Set(verses.map(\.sura.suraNumber)) { recordSurah(sura) }
+    }
+
+    /// Reading Plan pages read now: their surahs, and their hasanat estimate.
+    func recordPlanPages(_ pages: ClosedRange<Int>) {
+        for page in pages { recordPage(page) }
+        guard let hasanat = VQHasanat.shared.hasanat(pages: pages), hasanat > 0 else { return }
+        hasanatLog[VQKhatmahEngine.dateKey(Date()), default: 0] += hasanat
+        defaults.set(hasanatLog, forKey: "vq.hasanatLog")
+    }
+
+    func hasanat(lastDays days: Int?) -> Int {
+        guard let days else { return hasanatLog.values.reduce(0, +) }
+        let cutoff = VQKhatmahEngine.addDays(VQKhatmahEngine.dateKey(), -(days - 1))
+        return hasanatLog.filter { $0.key >= cutoff }.values.reduce(0, +)
+    }
+
+    /// Surahs touched in the last `days` days, most recent first.
+    func surahs(lastDays days: Int) -> [Int] {
+        let cutoff = VQKhatmahEngine.addDays(VQKhatmahEngine.dateKey(), -(days - 1))
+        var seen: [Int] = []
+        for key in surahLog.keys.sorted(by: >) where key >= cutoff {
+            for sura in surahLog[key] ?? [] where !seen.contains(sura) { seen.append(sura) }
+        }
+        return seen
+    }
+
+    func clearJourney() {
+        surahLog = [:]
+        surahsEver = []
+        hasanatLog = [:]
+        markedDays = []
+        for key in ["vq.surahLog", "vq.surahsEver", "vq.hasanatLog", key] { defaults.removeObject(forKey: key) }
     }
 
     func markToday(_ date: Date = Date()) {

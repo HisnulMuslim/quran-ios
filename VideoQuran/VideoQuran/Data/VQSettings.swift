@@ -153,7 +153,12 @@ final class VQSettings: ObservableObject {
     /// `nil` = Auto (each reel's curated reciter).
     @Published var feedReciterId: Int? { didSet { store(feedReciterId ?? -1, Keys.feedReciter) } }
     @Published var backdrop: VQBackdropChoice { didSet { store(backdrop.storageValue, Keys.backdrop) } }
-    @Published var lastReadPage: Int { didSet { store(lastReadPage, Keys.lastPage) } }
+    @Published var lastReadPage: Int {
+        didSet {
+            store(lastReadPage, Keys.lastPage)
+            VQQuranDays.shared.recordPage(lastReadPage) // My Qur'an Journey surah map
+        }
+    }
     /// Hijri date shift in days (-2…+2) to match the local moon sighting (Prayer Times widget).
     @Published var hijriOffset: Int { didSet { store(hijriOffset, Keys.hijriOffset) } }
     /// Whether the reader was ever opened (Android getLastRead() != null): drives Continue Reading.

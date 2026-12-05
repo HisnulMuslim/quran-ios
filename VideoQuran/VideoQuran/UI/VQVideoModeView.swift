@@ -168,6 +168,7 @@ struct VQVideoModeView: View {
         }
         .onChange(of: displayed) { _, verse in
             hifzRevealed = false
+            VQQuranDays.shared.recordSurah(verse.sura.suraNumber)
             if !reachedEnd, let onReachEnd = request.onReachEnd, verse == request.range.last {
                 reachedEnd = true
                 onReachEnd()

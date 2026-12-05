@@ -645,6 +645,10 @@ final class VQKhatmahStore: ObservableObject {
     private func afterReading(before: VQKhatmahPlan, after: VQKhatmahPlan) {
         guard after.completedBlockTimestamps.count > before.completedBlockTimestamps.count || after.dayCompletedAll else { return }
         VQQuranDays.shared.markToday()
+        let readThrough = after.justCompletedKhatmah ? VQKhatmahEngine.totalPages : after.currentPage - 1
+        if readThrough >= before.currentPage {
+            VQQuranDays.shared.recordPlanPages(before.currentPage ... readThrough)
+        }
         guard !before.dayCompletedAll, after.dayCompletedAll, !after.justCompletedKhatmah else { return }
         let lastPage = max(after.dayStartPage, after.currentPage - 1)
         let repository = VQQuranRepository.shared

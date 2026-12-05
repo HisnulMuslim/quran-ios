@@ -73,7 +73,7 @@ struct VQSettingsSheet: View {
             Button {
                 dismiss()
                 VQRouter.shared.sheet = .journal
-            } label: { Label("My Qur’an Journal", systemImage: "chart.bar.xaxis").foregroundStyle(vq.textPrimary) }
+            } label: { Label("My Qur’an Journey", systemImage: "map").foregroundStyle(vq.textPrimary) }
             Button {
                 dismiss()
                 VQRouter.shared.sheet = .khatmah
