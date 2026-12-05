@@ -34,8 +34,10 @@ final class SettingsRootViewModel: ObservableObject {
         translationsListBuilder: TranslationsListBuilder,
         readingSelectorBuilder: ReadingSelectorBuilder,
         diagnosticsBuilder: DiagnosticsBuilder,
+        myVideosBuilder: (() -> UIViewController)? = nil,
         navigationController: UINavigationController
     ) {
+        self.myVideosBuilder = myVideosBuilder
         appearanceMode = themeService.appearanceMode
         audioEnd = audioPreferences.audioEnd
         self.analytics = analytics
@@ -100,6 +102,16 @@ final class SettingsRootViewModel: ObservableObject {
     func navigateToTranslationsList() {
         logger.info("Settings: presentTranslationsList")
         let viewController = translationsListBuilder.build()
+        navigationController?.pushViewController(viewController, animated: true)
+    }
+
+    let myVideosBuilder: (() -> UIViewController)?
+
+    var hasMyVideos: Bool { myVideosBuilder != nil }
+
+    func navigateToMyVideos() {
+        logger.info("Settings: navigateToMyVideos")
+        guard let viewController = myVideosBuilder?() else { return }
         navigationController?.pushViewController(viewController, animated: true)
     }
 

@@ -51,6 +51,8 @@ public final class LaunchStartup {
     // MARK: Public
 
     public func launch(from window: UIWindow) {
+        // Share Studio attribution tiers unlock with reading/listening time (shared with Video Quran).
+        RecitationMilestoneTracker.shared.start()
         upgradeIfNeeded(window: window)
     }
 

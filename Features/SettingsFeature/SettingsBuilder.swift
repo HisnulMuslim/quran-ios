@@ -20,8 +20,11 @@ import UIKit
 public struct SettingsBuilder {
     // MARK: Lifecycle
 
-    public init(container: AppDependencies) {
+    /// - Parameter myVideosBuilder: the shared My Videos gallery (from QuranViewFeature), shown as a
+    ///   Settings row when provided.
+    public init(container: AppDependencies, myVideosBuilder: (() -> UIViewController)? = nil) {
         self.container = container
+        self.myVideosBuilder = myVideosBuilder
     }
 
     // MARK: Public
@@ -35,6 +38,7 @@ public struct SettingsBuilder {
             translationsListBuilder: TranslationsListBuilder(container: container),
             readingSelectorBuilder: ReadingSelectorBuilder(container: container),
             diagnosticsBuilder: DiagnosticsBuilder(container: container),
+            myVideosBuilder: myVideosBuilder,
             navigationController: navigationController
         )
         let view = SettingsRootView(viewModel: viewModel)
@@ -46,4 +50,5 @@ public struct SettingsBuilder {
     // MARK: Internal
 
     let container: AppDependencies
+    let myVideosBuilder: (() -> UIViewController)?
 }

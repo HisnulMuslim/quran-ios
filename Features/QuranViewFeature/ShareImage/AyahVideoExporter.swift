@@ -503,6 +503,8 @@ public final class AyahVideoExporter {
         targetSize: CGSize,
         preferredQuality: AyahVideoExportQuality? = nil,
         slidesFactory: @MainActor ([AyahAudioCue], Int, Int) -> [AyahTimedSlide],
+        outroDurationSec: Double = 0,
+        outroFactory: (@MainActor (Int, Int) -> UIImage?)? = nil,
         onProgress: (@MainActor @Sendable (AyahVideoProgress) -> Void)? = nil
     ) async throws -> URL {
         let width = makeEven(Int(targetSize.width.rounded()))
@@ -521,7 +523,10 @@ public final class AyahVideoExporter {
         )
 
         let (audioComposition, rawDurationSec) = try await buildAudioComposition(from: segment)
-        let durationSec = max(1.0, rawDurationSec)
+        let recitationSec = max(1.0, rawDurationSec)
+        let hasOutro = outroFactory != nil && outroDurationSec > 0
+        // Closing du'a outro: the frame is held after the recitation (Android trailing silence).
+        let durationSec = recitationSec + (hasOutro ? outroDurationSec : 0)
         let qualityProfile = Self.selectQualityProfile(
             hasVideoBackground: backgroundVideoURL != nil,
             estimatedDurationSec: durationSec,
@@ -531,8 +536,19 @@ public final class AyahVideoExporter {
         let aspectScale = Double(resolvedWidth) / Double(max(2, width))
         let resolvedHeight = makeEven(Int((Double(height) * aspectScale).rounded()))
 
-        let slides = await MainActor.run {
+        var slides = await MainActor.run {
             slidesFactory(segment.ayahCues, resolvedWidth, resolvedHeight)
+        }
+        if hasOutro, let outroFactory,
+           let outro = await MainActor.run(body: { outroFactory(resolvedWidth, resolvedHeight) }) {
+            if let last = slides.indices.last {
+                slides[last] = AyahTimedSlide(
+                    startSec: slides[last].startSec,
+                    endSec: min(slides[last].endSec, recitationSec),
+                    overlayImage: slides[last].overlayImage
+                )
+            }
+            slides.append(AyahTimedSlide(startSec: recitationSec, endSec: durationSec, overlayImage: outro))
         }
         guard !slides.isEmpty else {
             throw NSError(domain: "AyahVideoExporter", code: 5, userInfo: [
@@ -563,6 +579,8 @@ public final class AyahVideoExporter {
         try await writeMP4(
             audioComposition: audioComposition,
             durationSec: durationSec,
+            audioFadeOutEndSec: hasOutro ? recitationSec : nil,
+            outroCrossfadeSec: hasOutro && slides.count > 1 ? Self.outroCrossfadeSec : 0,
             slides: slides,
             backgroundVideoURL: backgroundVideoURL,
             backgroundVideoScale: backgroundVideoScale,
@@ -614,6 +632,8 @@ public final class AyahVideoExporter {
     private func writeMP4(
         audioComposition: AVMutableComposition,
         durationSec: Double,
+        audioFadeOutEndSec: Double? = nil,
+        outroCrossfadeSec: Double = 0,
         slides: [AyahTimedSlide],
         backgroundVideoURL: URL?,
         backgroundVideoScale: CGFloat,
@@ -687,6 +707,21 @@ public final class AyahVideoExporter {
                     AVLinearPCMIsBigEndianKey: false,
                 ]
                 let aOut = AVAssetReaderAudioMixOutput(audioTracks: audioTracks, audioSettings: pcmSettings)
+                if let fadeEnd = audioFadeOutEndSec, let track = audioTracks.first {
+                    let fadeStart = max(0, fadeEnd - 0.4)
+                    let params = AVMutableAudioMixInputParameters(track: track)
+                    params.setVolumeRamp(
+                        fromStartVolume: 1,
+                        toEndVolume: 0,
+                        timeRange: CMTimeRange(
+                            start: CMTime(seconds: fadeStart, preferredTimescale: 44_100),
+                            end: CMTime(seconds: fadeEnd, preferredTimescale: 44_100)
+                        )
+                    )
+                    let mix = AVMutableAudioMix()
+                    mix.inputParameters = [params]
+                    aOut.audioMix = mix
+                }
                 if aReader.canAdd(aOut) {
                     aReader.add(aOut)
                     audioReader = aReader
@@ -701,6 +736,9 @@ public final class AyahVideoExporter {
         writer.startSession(atSourceTime: .zero)
 
         let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+        // iOS refuses GPU work from a backgrounded app (no continued-processing GPU entitlement), so
+        // frames composed while the export runs in the background use a software context instead.
+        let softwareCIContext = CIContext(options: [.useSoftwareRenderer: true])
         let slideCGs: [(startSec: Double, endSec: Double, ciImage: CIImage, cgImage: CGImage?)] = slides.compactMap { slide in
             let cg = slide.overlayImage.cgImage
             let ci = (cg.map { CIImage(cgImage: $0) } ?? CIImage(image: slide.overlayImage)) ?? CIImage()
@@ -816,15 +854,27 @@ public final class AyahVideoExporter {
                             return
                         }
 
+                        // Closing du'a: the last ayah dissolves into the outro card (Android OUTRO_CROSSFADE_MS).
+                        var overlay = activeSlide.ciImage
+                        if outroCrossfadeSec > 0, slideCGs.count > 1, let outro = slideCGs.last,
+                           activeSlide.startSec == outro.startSec,
+                           ptsSec < outro.startSec + outroCrossfadeSec {
+                            let alpha = Self.smoothstep((ptsSec - outro.startSec) / outroCrossfadeSec)
+                            let faded = outro.ciImage.applyingFilter("CIColorMatrix", parameters: [
+                                "inputAVector": CIVector(x: 0, y: 0, z: 0, w: alpha),
+                            ])
+                            overlay = faded.composited(over: slideCGs[slideCGs.count - 2].ciImage)
+                        }
                         let composed: CIImage
                         if let bgCI = lastDecodedBG {
                             let scaledBG = Self.aspectFillCIImage(bgCI, width: width, height: height, zoom: backgroundVideoScale)
-                            composed = activeSlide.ciImage.composited(over: scaledBG)
+                            composed = overlay.composited(over: scaledBG)
                         } else {
-                            composed = activeSlide.ciImage
+                            composed = overlay
                         }
 
-                        ciContext.render(composed, to: outPB, bounds: CGRect(x: 0, y: 0, width: width, height: height), colorSpace: CGColorSpaceCreateDeviceRGB())
+                        let frameContext = AyahVideoExportCoordinator.isAppInBackground ? softwareCIContext : ciContext
+                        frameContext.render(composed, to: outPB, bounds: CGRect(x: 0, y: 0, width: width, height: height), colorSpace: CGColorSpaceCreateDeviceRGB())
 
                         if !adaptor.append(outPB, withPresentationTime: pts) {
                             recordError(writer.error ?? NSError(domain: "AyahVideoExporter", code: 12))
@@ -849,17 +899,27 @@ public final class AyahVideoExporter {
                 }
             } else {
                 // Static color/photo slides: sparse crisp frames at 1s intervals + slide boundaries
-                var frameTimestamps: [(ptsSec: Double, cgImage: CGImage?, uiImage: UIImage)] = []
+                var frameTimestamps: [(ptsSec: Double, cgImage: CGImage?, uiImage: UIImage, fadeFrom: CGImage?, alpha: Double)] = []
                 for (sIdx, slide) in slides.enumerated() {
                     let sStart = max(0, min(slide.startSec, totalDurationSec))
                     let sEnd = max(sStart + 0.05, sIdx == slides.count - 1 ? totalDurationSec : min(slide.endSec, totalDurationSec))
                     var t = sStart
+                    let isOutro = outroCrossfadeSec > 0 && sIdx == slides.count - 1 && sIdx > 0
+                    if isOutro {
+                        // ~25 fps while fading into the outro, then the usual sparse frames.
+                        let previous = slides[sIdx - 1].overlayImage.cgImage
+                        while t < min(sStart + outroCrossfadeSec, sEnd - 0.04) {
+                            let alpha = Self.smoothstep((t - sStart) / outroCrossfadeSec)
+                            frameTimestamps.append((t, slide.overlayImage.cgImage, slide.overlayImage, previous, alpha))
+                            t += 0.04
+                        }
+                    }
                     while t < sEnd - 0.04 {
-                        frameTimestamps.append((t, slide.overlayImage.cgImage, slide.overlayImage))
+                        frameTimestamps.append((t, slide.overlayImage.cgImage, slide.overlayImage, nil, 1))
                         t += 1.0
                     }
                     if sIdx == slides.count - 1 {
-                        frameTimestamps.append((totalDurationSec, slide.overlayImage.cgImage, slide.overlayImage))
+                        frameTimestamps.append((totalDurationSec, slide.overlayImage.cgImage, slide.overlayImage, nil, 1))
                     }
                 }
 
@@ -882,7 +942,10 @@ public final class AyahVideoExporter {
                             return
                         }
 
-                        Self.drawCGImage(item.cgImage, fallbackUIImage: item.uiImage, into: outPB, width: width, height: height)
+                        Self.drawCGImage(
+                            item.cgImage, fallbackUIImage: item.uiImage, into: outPB, width: width, height: height,
+                            fadeFrom: item.fadeFrom, alpha: item.alpha
+                        )
                         let pts = CMTime(seconds: item.ptsSec, preferredTimescale: 600)
                         if !adaptor.append(outPB, withPresentationTime: pts) {
                             recordError(writer.error ?? NSError(domain: "AyahVideoExporter", code: 14))
@@ -932,7 +995,18 @@ public final class AyahVideoExporter {
         return pb
     }
 
-    private static func drawCGImage(_ cg: CGImage?, fallbackUIImage: UIImage, into pixelBuffer: CVPixelBuffer, width: Int, height: Int) {
+    /// Android computeSlideCrossfadeAlpha: smoothstep easing for slide crossfades.
+    static func smoothstep(_ value: Double) -> Double {
+        let t = min(max(value, 0), 1)
+        return t * t * (3 - 2 * t)
+    }
+
+    static let outroCrossfadeSec = 0.52
+
+    private static func drawCGImage(
+        _ cg: CGImage?, fallbackUIImage: UIImage, into pixelBuffer: CVPixelBuffer, width: Int, height: Int,
+        fadeFrom: CGImage? = nil, alpha: Double = 1
+    ) {
         CVPixelBufferLockBaseAddress(pixelBuffer, [])
         defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, []) }
 
@@ -949,8 +1023,13 @@ public final class AyahVideoExporter {
             bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
         ) else { return }
 
+        let rect = CGRect(x: 0, y: 0, width: width, height: height)
+        if let fadeFrom, alpha < 1 {
+            ctx.draw(fadeFrom, in: rect)
+            ctx.setAlpha(CGFloat(alpha))
+        }
         if let cgImage = cg ?? fallbackUIImage.cgImage {
-            ctx.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+            ctx.draw(cgImage, in: rect)
         }
     }
 

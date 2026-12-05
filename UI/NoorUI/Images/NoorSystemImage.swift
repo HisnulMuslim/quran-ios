@@ -14,6 +14,7 @@ public enum NoorSystemImage: String {
     case translation = "globe"
     case heart = "heart.fill"
     case share = "square.and.arrow.up"
+    case videos = "play.rectangle.on.rectangle"
     case star
     case mail = "envelope"
     case checkmark_checked = "checkmark.circle.fill"

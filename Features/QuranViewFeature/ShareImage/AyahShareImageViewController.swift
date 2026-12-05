@@ -22,6 +22,7 @@ public final class AyahShareImageViewController: UIHostingController<AnyView> {
         isVideoMode: Bool = false,
         initialReciterId: Int? = nil,
         initialBackgroundId: String? = nil,
+        onVideoExported: ((URL) -> Void)? = nil,
         onDismiss: (() -> Void)? = nil
     ) {
         let viewModel = AyahShareImageViewModel(
@@ -33,6 +34,7 @@ public final class AyahShareImageViewController: UIHostingController<AnyView> {
             initialReciterId: initialReciterId,
             initialBackgroundId: initialBackgroundId
         )
+        viewModel.onVideoExported = onVideoExported
 
         var dismissHandler: (() -> Void)?
         let rootView = AnyView(
@@ -52,6 +54,7 @@ public final class AyahShareImageViewController: UIHostingController<AnyView> {
         preferredContentSize = CGSize(width: 920, height: 760)
         overrideUserInterfaceStyle = ThemeService.shared.userInterfaceStyle
 
+        viewModel.onRequestDismiss = { dismissHandler?() }
         dismissHandler = { [weak self] in
             self?.dismiss(animated: true) {
                 onDismiss?()

@@ -44,8 +44,24 @@ public final class AyahShareImageViewModel: ObservableObject {
     @Published public var isLoading: Bool = true
     @Published public var saveSuccessToast: String?
 
+    // Studio tabs & Attribution (Android ShareStudioController). Each studio session starts on
+    // Full Badge with the closing du'a off (resetSessionStudioChoices).
+    @Published public var selectedTab: AyahStudioTab = .style {
+        didSet { if selectedTab != .attribution { previewingClosingDua = false } }
+    }
+    @Published public private(set) var watermarkSelection: AyahCardWatermarkMode = .fullBadge
+    @Published public var closingDua = ClosingDuaConfig() {
+        didSet { if !closingDua.isEnabledAndValid { previewingClosingDua = false } }
+    }
+    @Published public var previewingClosingDua = false
+    @Published public var showNoBadgeDialog = false
+    @Published public var studioToast: String?
+    public let milestones = RecitationMilestoneTracker.shared
+
     // Video Mode & Sync State
     public let isVideoMode: Bool
+    /// Called on the main actor with the MP4 URL whenever a video export succeeds (share or save).
+    public var onVideoExported: ((URL) -> Void)?
     @Published public var backgroundMode: Int = 1 // 0 = Colors, 1 = Photos, 2 = Videos
     @Published public var availableReciters: [AyahReciterOption] = []
     @Published public var selectedReciterId: Int? = nil
@@ -58,7 +74,14 @@ public final class AyahShareImageViewModel: ObservableObject {
     @Published public var selectedRemoteVideoItem: RemoteAyahBackgroundItem? = nil
     @Published public var selectedBackgroundVideoURL: URL? = nil
     @Published public var isDownloadingBackgroundVideo: Bool = false
-    @Published public var exportProgress: AyahVideoProgress? = nil
+    @Published public var exportProgress: AyahVideoProgress? = nil {
+        didSet { exportCoordinator.update(exportProgress) }
+    }
+    /// Set by the hosting controller; the studio closes itself when export moves to the background.
+    public var onRequestDismiss: (() -> Void)?
+    @Published public private(set) var isExportBackgrounded = false
+    private var exportTask: Task<Void, Never>?
+    private var exportCoordinator: AyahVideoExportCoordinator { .shared }
     @Published public var isExporting: Bool = false
     @Published public var isLoadingAudioPreview: Bool = false
     @Published public var isPlayingAudioPreview: Bool = false
@@ -136,7 +159,11 @@ public final class AyahShareImageViewModel: ObservableObject {
 
     public static let previewMutedDefaultsKey = "AyahShareVideoPreviewMuted"
 
-    public let verses: [AyahNumber]
+    /// The verses on the card; the Audio & Range tab can change the range within the surah.
+    @Published public private(set) var verses: [AyahNumber]
+    @Published public private(set) var isUpdatingAyahRange = false
+
+    public var surahAyahCount: Int { verses.first?.sura.verses.count ?? 0 }
     private let databasesURL: URL
     private let quranFileURL: URL
     private let appHost: URL
@@ -182,6 +209,43 @@ public final class AyahShareImageViewModel: ObservableObject {
         self.textService = QuranTextDataService(databasesURL: databasesURL, quranFileURL: quranFileURL)
         self.localTranslationsRetriever = LocalTranslationsRetriever(databasesURL: databasesURL)
         self.videoExporter = AyahVideoExporter(appHost: appHost)
+        #if DEBUG
+            // Simulator hooks for screenshots: VQ_STUDIO_TAB=audio|attribution, VQ_DUA=preview.
+            let env = ProcessInfo.processInfo.environment
+            switch env["VQ_STUDIO_TAB"] {
+            case "audio": selectedTab = .audioAndRange
+            case "attribution": selectedTab = .attribution
+            default: break
+            }
+            if env["VQ_DUA"] != nil {
+                closingDua.mode = .parentsAndAll
+                closingDua.preset = .goodInBothWorlds
+                previewingClosingDua = env["VQ_DUA"] == "preview"
+            }
+        #endif
+    }
+
+    /// Android applyDraftAyahRange: reloads the card for a new range in the same surah.
+    public func changeAyahRange(start: Int, end: Int) async {
+        guard !isUpdatingAyahRange, !isExporting, let first = verses.first else { return }
+        let sura = first.sura
+        let maxAyah = max(1, sura.verses.count)
+        let safeStart = min(max(start, 1), maxAyah)
+        let safeEnd = min(max(end, safeStart), maxAyah)
+        guard safeStart != first.ayah || safeEnd != (verses.last?.ayah ?? first.ayah) else { return }
+        let newVerses = (safeStart ... safeEnd).compactMap { AyahNumber(quran: sura.quran, sura: sura.suraNumber, ayah: $0) }
+        guard !newVerses.isEmpty else { return }
+
+        let wasAudioActive = isPlayingAudioPreview
+        stopAudioPreview()
+        isUpdatingAyahRange = true
+        defer { isUpdatingAyahRange = false }
+        verses = newVerses
+        activePreviewSlideIndex = 0
+        await loadData()
+        if isVideoMode, !isExporting, wasAudioActive {
+            startAudioPreview()
+        }
     }
 
     public func loadData() async {
@@ -758,7 +822,8 @@ public final class AyahShareImageViewModel: ObservableObject {
     public func generateExportImage(
         data overrideData: AyahCardData? = nil,
         targetWidth: CGFloat = 1080,
-        transparentBackground: Bool = false
+        transparentBackground: Bool = false,
+        closingDua: ClosingDuaRenderedLines? = nil
     ) -> UIImage? {
         guard let data = overrideData ?? cardData else { return nil }
         let exportCard = AyahShareCardView(
@@ -782,7 +847,9 @@ public final class AyahShareImageViewModel: ObservableObject {
             customImage: customBackgroundImage,
             transparentBackground: transparentBackground,
             exportWidth: targetWidth,
-            isExport: true
+            isExport: true,
+            watermarkMode: effectiveWatermark,
+            closingDua: closingDua
         )
         return AyahCardRenderer.render(view: exportCard, targetWidth: targetWidth, isOpaque: !transparentBackground)
     }
@@ -913,29 +980,76 @@ public final class AyahShareImageViewModel: ObservableObject {
     }
 
     private func shareVideo(from viewController: UIViewController, sourceView: UIView?) {
-        guard !isExporting else { return }
+        guard !isExporting, validateClosingDua() else { return }
         stopAudioPreview()
         isExporting = true
         exportProgress = AyahVideoProgress(
             message: lChoice(kn: "ತಯಾರಿಸಲಾಗುತ್ತಿದೆ...", en: "Preparing...", ar: "جارٍ التحضير...")
         )
 
-        Task {
-            do {
-                let outURL = try await exportCurrentVideo()
-                var items: [Any] = [outURL]
-                items.append(contentsOf: companionShareItems())
-                isExporting = false
-                exportProgress = nil
-
-                presentActivityController(items: items, from: viewController, sourceView: sourceView)
-            } catch {
-                logger.error("AyahShareImageViewModel: Video share failed: \(error)")
-                isExporting = false
-                exportProgress = nil
-                errorAlertMessage = error.localizedDescription
+        startExportJob { [weak self] in
+            guard let self else { return }
+            let outURL = try await exportCurrentVideo()
+            try Task.checkCancellation()
+            GeneratedVideoLibrary.shared.add(exportedURL: outURL, title: exportJobTitle)
+            onVideoExported?(outURL)
+            isExporting = false
+            exportProgress = nil
+            if exportCoordinator.shouldNotifyOnCompletion {
+                exportCoordinator.finish(url: outURL, savedToPhotos: false)
+                return
             }
+            exportCoordinator.finish(url: outURL, savedToPhotos: false)
+            var items: [Any] = [outURL]
+            items.append(contentsOf: companionShareItems())
+            presentActivityController(items: items, from: viewController, sourceView: sourceView)
         }
+    }
+
+    // MARK: - Background export (Android "Background" button)
+
+    private var exportJobTitle: String {
+        cardData?.referenceText ?? lChoice(kn: "ಕುರ್‌ಆನ್ ವೀಡಿಯೊ", en: "Quran video", ar: "فيديو القرآن")
+    }
+
+    /// Runs a video export as a job the user can leave (and cancel from My Videos).
+    private func startExportJob(_ work: @escaping @MainActor () async throws -> Void) {
+        isExportBackgrounded = false
+        exportCoordinator.begin(title: exportJobTitle) { [weak self] in self?.exportTask?.cancel() }
+        exportTask = Task { [weak self] in
+            do {
+                try await work()
+            } catch {
+                guard let self else { return }
+                isExporting = false
+                exportProgress = nil
+                if Task.isCancelled || error is CancellationError {
+                    exportCoordinator.cancelled()
+                    showStudioToast(lChoice(kn: "ವೀಡಿಯೊ ರಫ್ತು ರದ್ದಾಗಿದೆ", en: "Video export cancelled", ar: "تم إلغاء تصدير الفيديو"))
+                    return
+                }
+                logger.error("AyahShareImageViewModel: Video export failed: \(error)")
+                let notify = exportCoordinator.shouldNotifyOnCompletion
+                exportCoordinator.fail(error)
+                if !notify { errorAlertMessage = error.localizedDescription }
+            }
+            self?.exportTask = nil
+        }
+    }
+
+    /// Leave the studio; the export continues and a notification reports the result.
+    public func continueExportInBackground() {
+        guard isExporting, !isExportBackgrounded else { return }
+        isExportBackgrounded = true
+        exportCoordinator.moveToBackground()
+        onRequestDismiss?()
+    }
+
+    /// Studio closed (X or swipe) mid-export: keep going in the background, as on Android.
+    public func studioDidClose() {
+        guard isExporting, !isExportBackgrounded else { return }
+        isExportBackgrounded = true
+        exportCoordinator.moveToBackground()
     }
 
     private func ensurePhotoAddAuthorization(deniedMessage: String) async -> Bool {
@@ -945,6 +1059,56 @@ public final class AyahShareImageViewModel: ObservableObject {
             return false
         }
         return true
+    }
+
+    // MARK: - Attribution
+
+    public var effectiveWatermark: AyahCardWatermarkMode {
+        milestones.effectiveMode(for: watermarkSelection)
+    }
+
+    public var closingDuaLines: ClosingDuaRenderedLines? {
+        isVideoMode ? closingDua.buildLines() : nil
+    }
+
+    public func selectWatermark(_ mode: AyahCardWatermarkMode) {
+        guard milestones.isUnlocked(mode) else {
+            showStudioToast(lChoice(
+                kn: "\(mode.displayName) ಅನ್‌ಲಾಕ್ ಮಾಡಲು ಒಟ್ಟು \(RecitationMilestoneTracker.formatDurationCompact(mode.unlockPoints)) ಓದಿ ಅಥವಾ ಕೇಳಿ.",
+                en: "Read or listen for \(RecitationMilestoneTracker.formatDurationCompact(mode.unlockPoints)) total to unlock \(mode.displayName).",
+                ar: "اقرأ أو استمع لمدة \(RecitationMilestoneTracker.formatDurationCompact(mode.unlockPoints)) لفتح \(mode.displayName)."
+            ))
+            return
+        }
+        if mode == .none {
+            showNoBadgeDialog = true
+            return
+        }
+        applyWatermark(mode)
+    }
+
+    public func applyWatermark(_ mode: AyahCardWatermarkMode) {
+        showNoBadgeDialog = false
+        watermarkSelection = mode
+    }
+
+    public func showStudioToast(_ message: String) {
+        studioToast = message
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            if self?.studioToast == message { self?.studioToast = nil }
+        }
+    }
+
+    /// Video exports need a name when "For Deceased" is chosen (Android validateClosingDuaForVideoExport).
+    private func validateClosingDua() -> Bool {
+        guard isVideoMode, closingDua.mode == .customDeceased, !closingDua.isValid else { return true }
+        selectedTab = .attribution
+        showStudioToast(lChoice(
+            kn: "ವೈಯಕ್ತಿಕ ಸಮಾಪನ ದುಆ ಕಾರ್ಡ್ ಸೇರಿಸಲು ಹೆಸರನ್ನು ನಮೂದಿಸಿ.",
+            en: "Enter a name to include the personalized closing Du'a card.",
+            ar: "أدخل اسمًا لإضافة بطاقة الدعاء الختامي."
+        ))
+        return false
     }
 
     private func showSavedToast(_ message: String) {
@@ -1003,6 +1167,7 @@ public final class AyahShareImageViewModel: ObservableObject {
     }
 
     private func saveVideoToPhotos() {
+        guard validateClosingDua() else { return }
         guard !isExporting else { return }
         stopAudioPreview()
         isExporting = true
@@ -1011,26 +1176,30 @@ public final class AyahShareImageViewModel: ObservableObject {
         )
 
         Task {
-            do {
-                let authorized = await ensurePhotoAddAuthorization(
-                    deniedMessage: lChoice(
-                        kn: "ವೀಡಿಯೊ ಉಳಿಸಲು ಫೋಟೋಗಳ ಅನುಮತಿ ಅಗತ್ಯವಿದೆ.",
-                        en: "Photos permission is required to save videos.",
-                        ar: "يلزم إذن الصور لحفظ الفيديو."
-                    )
+            let authorized = await ensurePhotoAddAuthorization(
+                deniedMessage: lChoice(
+                    kn: "ವೀಡಿಯೊ ಉಳಿಸಲು ಫೋಟೋಗಳ ಅನುಮತಿ ಅಗತ್ಯವಿದೆ.",
+                    en: "Photos permission is required to save videos.",
+                    ar: "يلزم إذن الصور لحفظ الفيديو."
                 )
-                guard authorized else {
-                    isExporting = false
-                    exportProgress = nil
-                    return
-                }
-
+            )
+            guard authorized else {
+                isExporting = false
+                exportProgress = nil
+                return
+            }
+            startExportJob { [weak self] in
+                guard let self else { return }
                 let outURL = try await exportCurrentVideo()
+                try Task.checkCancellation()
                 try await PHPhotoLibrary.shared().performChanges {
                     PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: outURL)
                 }
+                GeneratedVideoLibrary.shared.add(exportedURL: outURL, title: exportJobTitle, savedToPhotos: true)
+                onVideoExported?(outURL)
                 isExporting = false
                 exportProgress = nil
+                exportCoordinator.finish(url: outURL, savedToPhotos: true)
                 showSavedToast(
                     lChoice(
                         kn: "ವೀಡಿಯೊ ಉಳಿಸಲಾಗಿದೆ! ✓",
@@ -1038,14 +1207,46 @@ public final class AyahShareImageViewModel: ObservableObject {
                         ar: "تم حفظ الفيديو في الصور ✓"
                     )
                 )
-            } catch {
-                logger.error("AyahShareImageViewModel: Save video failed: \(error)")
-                isExporting = false
-                exportProgress = nil
-                errorAlertMessage = error.localizedDescription
             }
         }
     }
+
+    #if DEBUG
+        /// Simulator check: `VQ_TEST_EXPORT=1` exports once after loading and logs the result.
+        public func debugExportIfRequested() async {
+            if isVideoMode, ProcessInfo.processInfo.environment["VQ_TEST_BG"] != nil {
+                // Export, then leave the studio after 2 s as if "Background" was tapped.
+                isExporting = true
+                startExportJob { [weak self] in
+                    guard let self else { return }
+                    let url = try await exportCurrentVideo()
+                    GeneratedVideoLibrary.shared.add(exportedURL: url, title: exportJobTitle)
+                    onVideoExported?(url)
+                    isExporting = false
+                    exportProgress = nil
+                    print("VQ_TEST_BG finished notify=\(exportCoordinator.shouldNotifyOnCompletion)")
+                    exportCoordinator.finish(url: url, savedToPhotos: false)
+                }
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                continueExportInBackground()
+                return
+            }
+            guard isVideoMode, ProcessInfo.processInfo.environment["VQ_TEST_EXPORT"] != nil else { return }
+            do {
+                let url = try await exportCurrentVideo()
+                let duration = try await AVURLAsset(url: url).load(.duration)
+                print("VQ_TEST_EXPORT ok \(url.lastPathComponent) duration=\(duration.seconds)")
+                let gen = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+                gen.appliesPreferredTrackTransform = true
+                let frame = try gen.copyCGImage(at: CMTime(seconds: max(0, duration.seconds - 0.5), preferredTimescale: 600), actualTime: nil)
+                let out = FileManager.default.temporaryDirectory.appendingPathComponent("vq_last_frame.png")
+                try UIImage(cgImage: frame).pngData()?.write(to: out)
+                print("VQ_TEST_EXPORT frame \(out.path)")
+            } catch {
+                print("VQ_TEST_EXPORT failed \(error)")
+            }
+        }
+    #endif
 
     private func exportCurrentVideo() async throws -> URL {
         var bgVideoURL: URL? = nil
@@ -1118,6 +1319,12 @@ public final class AyahShareImageViewModel: ObservableObject {
                     }
                     let endSec = cues.last?.relativeEndSec ?? 5.0
                     return [AyahTimedSlide(startSec: 0, endSec: max(1.0, endSec), overlayImage: img)]
+                }
+            },
+            outroDurationSec: closingDuaLines == nil ? 0 : closingDua.durationSec,
+            outroFactory: closingDuaLines.map { lines in
+                { w, _ in
+                    self.generateExportImage(targetWidth: CGFloat(w), transparentBackground: isTransparent, closingDua: lines)
                 }
             },
             onProgress: { [weak self] progress in

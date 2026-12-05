@@ -16,6 +16,7 @@ public enum NoorImage: String {
     case settings = "settings-25"
     case settingsFilled = "settings_filled-25"
     case suraHeader = "sura_header"
+    case suraHeaderWing = "sura_header_wing"
 
     // MARK: Public
 

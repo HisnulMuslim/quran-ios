@@ -6,6 +6,7 @@
 import AppStructureFeature
 import FirebaseCore
 import FirebaseMessaging
+import QuranViewFeature
 import UIKit
 import UserNotifications
 import VLogging
@@ -100,6 +101,11 @@ extension PushNotificationManager: UNUserNotificationCenterDelegate {
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
+        // Background video export ("Quran video ready" / failed) from the Share Studio.
+        if MainActor.assumeIsolated({ AyahVideoExportCoordinator.shared.handle(response) }) {
+            completionHandler()
+            return
+        }
         let content = response.notification.request.content
         let route = AppDeepLinkRoute.parse(
             userInfo: content.userInfo,

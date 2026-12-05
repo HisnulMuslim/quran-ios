@@ -68,6 +68,7 @@ public class QuranAudioPlayer {
     }
 
     public func stopAudio() {
+        postRecitationState(false)
         player.stop()
     }
 
@@ -124,7 +125,17 @@ public class QuranAudioPlayer {
 
     // MARK: - AudioPlayerActions
 
+    /// Read by the Share Studio milestone tracker (RecitationMilestoneTracker.audioStateNotification).
+    private func postRecitationState(_ playing: Bool) {
+        NotificationCenter.default.post(
+            name: Notification.Name("QuranRecitationAudioStateChanged"),
+            object: nil,
+            userInfo: ["playing": playing, "source": "quran_audio"]
+        )
+    }
+
     private func playbackEnded() {
+        postRecitationState(false)
         nowPlaying.clear()
         actions?.playbackEnded()
         // not interested to get more notifications
@@ -134,6 +145,7 @@ public class QuranAudioPlayer {
 
     private func playbackRateChanged(rate: Float) {
         nowPlaying.update(rate: rate)
+        postRecitationState(rate > 0.1)
         if rate > 0.1 {
             actions?.playbackResumed()
         } else {

@@ -17,6 +17,8 @@ public struct AyahShareImageView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingRemoteGallery = false
+    @State private var showingMyVideos = false
+    @State private var showingRangeSheet = false
     @State private var hostViewController: UIViewController?
     let onDismiss: () -> Void
 
@@ -105,6 +107,23 @@ public struct AyahShareImageView: View {
                         }
                     }
                 }
+                if let message = viewModel.studioToast {
+                    VStack {
+                        Spacer()
+                        Text(message)
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundColor(.white)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 12)
+                            .background(Capsule().fill(Color.black.opacity(0.85)))
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 120)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
+                    .animation(.spring(), value: message)
+                    .allowsHitTesting(false)
+                }
                 // Toast Banner
                 if let toast = viewModel.saveSuccessToast {
                     VStack {
@@ -135,6 +154,15 @@ public struct AyahShareImageView: View {
             )
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if viewModel.isVideoMode {
+                    // Android studio top bar: My Videos gallery.
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        Button { showingMyVideos = true } label: {
+                            Image(systemName: "play.rectangle.on.rectangle")
+                        }
+                        .accessibilityLabel(lChoice(kn: "ನನ್ನ ವೀಡಿಯೊಗಳು", en: "My Videos", ar: "فيديوهاتي"))
+                    }
+                }
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
                         viewModel.stopAudioPreview()
@@ -147,14 +175,60 @@ public struct AyahShareImageView: View {
             }
             .task {
                 await viewModel.loadData()
+                #if DEBUG
+                    await viewModel.debugExportIfRequested()
+                #endif
+            }
+            .onReceive(viewModel.milestones.$pendingCelebration) { tier in
+                guard let tier else { return }
+                viewModel.milestones.consumeCelebration()
+                viewModel.showStudioToast(lChoice(
+                    kn: "ಮಾಷಾ ಅಲ್ಲಾಹ್! \(tier.displayName) ಈಗ ಅನ್‌ಲಾಕ್ ಆಗಿದೆ.",
+                    en: "MashaAllah! \(tier.displayName) is now unlocked.",
+                    ar: "ما شاء الله! تم فتح \(tier.displayName)."
+                ))
             }
             .onDisappear {
                 viewModel.stopAudioPreview()
+                viewModel.studioDidClose()
             }
             .onChange(of: scenePhase) { newPhase in
                 if newPhase != .active {
                     viewModel.stopAudioPreview()
                 }
+            }
+            .sheet(isPresented: $showingRangeSheet) {
+                if let first = viewModel.verses.first {
+                    AyahRangeEditorSheet(
+                        suraNumber: first.sura.suraNumber,
+                        surahAyahCount: viewModel.surahAyahCount,
+                        start: first.ayah,
+                        end: viewModel.verses.last?.ayah ?? first.ayah
+                    ) { start, end in
+                        showingRangeSheet = false
+                        Task { await viewModel.changeAyahRange(start: start, end: end) }
+                    }
+                    .populateThemeStyle()
+                    .appearanceModeColorSchema()
+                    .themedColorScheme()
+                }
+            }
+            .sheet(isPresented: $showingMyVideos) {
+                Group {
+                    if #available(iOS 16.0, *) {
+                        NavigationStack {
+                            GeneratedVideosView()
+                                .toolbar {
+                                    ToolbarItem(placement: .cancellationAction) {
+                                        Button(lChoice(kn: "ಮುಗಿದಿದೆ", en: "Done", ar: "تم")) { showingMyVideos = false }
+                                    }
+                                }
+                        }
+                    }
+                }
+                .populateThemeStyle()
+                .appearanceModeColorSchema()
+                .themedColorScheme()
             }
             .sheet(isPresented: $showingRemoteGallery) {
                 RemoteBackgroundPickerView(viewModel: viewModel, isPresented: $showingRemoteGallery)
@@ -235,7 +309,9 @@ public struct AyahShareImageView: View {
                     backgroundTint: viewModel.backgroundTint,
                     customImage: viewModel.customBackgroundImage,
                     transparentBackground: viewModel.isLiveVideoBackground,
-                    isExport: false
+                    isExport: false,
+                    watermarkMode: viewModel.effectiveWatermark,
+                    closingDua: viewModel.previewingClosingDua ? viewModel.closingDuaLines : nil
                 )
                 .frame(width: baseSize.width, height: baseSize.height)
 
@@ -391,8 +467,20 @@ public struct AyahShareImageView: View {
 
 
     private var controlsScrollView: some View {
-        ScrollView {
-            VStack(spacing: 18) {
+        VStack(spacing: 0) {
+            // Tab strip (Android StudioCustomizationColumn): Video = Style | Audio & Range | Attribution,
+            // Image = Style | Attribution.
+            Picker("", selection: $viewModel.selectedTab) {
+                ForEach(AyahStudioTab.tabs(isVideoMode: viewModel.isVideoMode)) { tab in
+                    Text(tab.displayName).tag(tab)
+                }
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+
+            ScrollView {
+                VStack(spacing: 18) {
                             if let progress = viewModel.exportProgress {
                                 VStack(spacing: 8) {
                                     HStack(spacing: 10) {
@@ -418,6 +506,99 @@ public struct AyahShareImageView: View {
                                 .padding(.horizontal, 16)
                             }
 
+                            if viewModel.isVideoMode && viewModel.isExporting {
+                                HStack(alignment: .center, spacing: 10) {
+                                    Text(lChoice(
+                                        kn: "ನೀವು ಈ ಪರದೆಯಿಂದ ಹೊರಹೋಗಬಹುದು — ರಚನೆ ಹಿನ್ನೆಲೆಯಲ್ಲಿ ಮುಂದುವರಿದು ಸಿದ್ಧವಾದಾಗ ತಿಳಿಸುತ್ತದೆ.",
+                                        en: "You can leave this screen — generation continues in background and notifies you when ready.",
+                                        ar: "يمكنك مغادرة هذه الشاشة — يستمر الإنشاء في الخلفية ويُعلمك عند الجاهزية."
+                                    ))
+                                    .font(.system(size: 12))
+                                    .foregroundColor(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    Spacer(minLength: 4)
+                                    Button {
+                                        viewModel.continueExportInBackground()
+                                    } label: {
+                                        Label(lChoice(kn: "ಹಿನ್ನೆಲೆ", en: "Background", ar: "الخلفية"), systemImage: "arrow.down.right.and.arrow.up.left")
+                                            .font(.system(size: 13, weight: .semibold))
+                                    }
+                                    .buttonStyle(.bordered)
+                                    .buttonBorderShape(.capsule)
+                                    .tint(adaptiveEmeraldAccent)
+                                }
+                                .padding(.horizontal, 16)
+                            }
+
+
+                    switch viewModel.selectedTab {
+                    case .style:
+                        styleSection
+                    case .audioAndRange:
+                        audioAndRangeSection
+                    case .attribution:
+                        attributionSection
+                    }
+                }
+                .padding(.top, 4)
+                .padding(.bottom, 24)
+            }
+
+            actionButtons
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+                .padding(.bottom, 8)
+                .background(Color(UIColor.systemGroupedBackground).ignoresSafeArea(edges: .bottom))
+        }
+        .onChange(of: viewModel.isPlayingAudioPreview) { playing in
+            viewModel.milestones.setAudioPlaying(source: "studio_preview", playing: playing)
+        }
+    }
+
+    /// Android StudioRangeShortcutCard: "Ayah Range · Al-Kahf (18:1–10)" with a Change chip.
+    @ViewBuilder
+    private var ayahRangeRow: some View {
+        if let first = viewModel.verses.first, viewModel.surahAyahCount > 0 {
+            let last = viewModel.verses.last ?? first
+            let reference = last.ayah > first.ayah
+                ? "\(first.sura.suraNumber):\(first.ayah)–\(last.ayah)"
+                : "\(first.sura.suraNumber):\(first.ayah)"
+            Button { showingRangeSheet = true } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(lChoice(kn: "ಆಯತ್ ಶ್ರೇಣಿ", en: "Ayah Range", ar: "نطاق الآيات"))
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.primary)
+                        Text(reference)
+                            .font(.system(size: 12))
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    if viewModel.isUpdatingAyahRange {
+                        ProgressView()
+                    } else {
+                        Text(lChoice(kn: "ಬದಲಿಸಿ", en: "Change", ar: "تغيير"))
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.accentColor)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(Capsule().fill(Color.accentColor.opacity(0.12)))
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color(UIColor.secondarySystemGroupedBackground)))
+            }
+            .buttonStyle(.plain)
+            .disabled(viewModel.isExporting || viewModel.isUpdatingAyahRange)
+            .padding(.horizontal, 16)
+        }
+    }
+
+    @ViewBuilder
+    private var audioAndRangeSection: some View {
+                            ayahRangeRow
                             if viewModel.isVideoMode {
                                 VStack(spacing: 10) {
                                     // Reciter Selector
@@ -531,6 +712,10 @@ public struct AyahShareImageView: View {
                                 .padding(.horizontal, 16)
                             }
 
+    }
+
+    @ViewBuilder
+    private var styleSection: some View {
                             HStack(spacing: 8) {
                                 ForEach(AyahCardAspectRatio.allCases) { ratio in
                                     Button {
@@ -969,6 +1154,10 @@ public struct AyahShareImageView: View {
                             .cornerRadius(12)
                             .padding(.horizontal, 16)
 
+    }
+
+    @ViewBuilder
+    private var captionSection: some View {
                             // Accompanying Message Mode
                             VStack(alignment: .leading, spacing: 8) {
                                 HStack(spacing: 6) {
@@ -990,76 +1179,73 @@ public struct AyahShareImageView: View {
                             }
                             .padding(.horizontal, 16)
 
-                            // Action Buttons
-                            VStack(spacing: 10) {
-                                // Share Button
-                                Button {
-                                    triggerShare()
-                                } label: {
-                                    HStack(spacing: 8) {
-                                        if viewModel.isExporting {
-                                            ProgressView()
-                                                .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                                        } else {
-                                            Image(systemName: viewModel.isVideoMode ? "video.badge.checkmark" : "square.and.arrow.up")
-                                                .font(.system(size: 16, weight: .semibold))
-                                        }
-                                        Text(
-                                            viewModel.isVideoMode
-                                                ? lChoice(kn: "ವೀಡಿಯೊ ಹಂಚಿಕೊಳ್ಳಿ", en: "Share Video", ar: "مشاركة الفيديو")
-                                                : lChoice(kn: "ಹಂಚಿಕೊಳ್ಳಿ", en: "Share", ar: "مشاركة")
-                                        )
-                                        .font(.system(size: 16, weight: .semibold))
-                                    }
-                                    .foregroundColor(.white)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 14)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 12)
-                                            .fill(Color(red: 0.12, green: 0.65, blue: 0.38))
-                                    )
-                                    .opacity(viewModel.isExporting ? 0.65 : 1.0)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(viewModel.isExporting)
+    }
 
-                                // Save to Photos Button
-                                Button {
-                                    viewModel.saveToPhotos()
-                                } label: {
-                                    HStack(spacing: 8) {
-                                        Image(systemName: "arrow.down.to.line")
-                                            .font(.system(size: 15, weight: .medium))
-                                        Text(
-                                            viewModel.isVideoMode
-                                                ? lChoice(kn: "ಫೋಟೋಗಳಿಗೆ ವೀಡಿಯೊ ಉಳಿಸಿ", en: "Save Video to Photos", ar: "حفظ الفيديو في الصور")
-                                                : lChoice(kn: "ಫೋಟೋಗಳಿಗೆ ಉಳಿಸಿ", en: "Save to Photos", ar: "حفظ في الصور")
-                                        )
-                                        .font(.system(size: 15, weight: .medium))
-                                    }
-                                    .foregroundColor(.primary)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 12)
-                                    .background(
-                                        RoundedRectangle(cornerRadius: 12)
-                                            .fill(Color(UIColor.secondarySystemGroupedBackground))
-                                    )
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 12)
-                                            .stroke(Color.secondary.opacity(0.2), lineWidth: 1)
-                                    )
-                                    .opacity(viewModel.isExporting ? 0.65 : 1.0)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(viewModel.isExporting)
-                            }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 4)
-                        .padding(.bottom, 30)
+    @ViewBuilder
+    private var attributionSection: some View {
+        AyahStudioWatermarkCard(viewModel: viewModel, tracker: viewModel.milestones, accent: adaptiveEmeraldAccent)
+            .padding(.horizontal, 16)
+        if viewModel.isVideoMode {
+            AyahStudioClosingDuaCard(viewModel: viewModel, accent: adaptiveEmeraldAccent)
+                .padding(.horizontal, 16)
+        }
+        captionSection
+    }
+
+    /// Android bottom bar: Save (secondary) | Export & Share (primary), side by side.
+    private var actionButtons: some View {
+        HStack(spacing: 10) {
+            Button {
+                viewModel.saveToPhotos()
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "arrow.down.to.line")
+                        .font(.system(size: 15, weight: .medium))
+                    Text(
+                        viewModel.isVideoMode
+                            ? lChoice(kn: "ವೀಡಿಯೊ ಉಳಿಸಿ", en: "Save Video", ar: "حفظ الفيديو")
+                            : lChoice(kn: "ಫೋಟೋಗಳಿಗೆ ಉಳಿಸಿ", en: "Save to Photos", ar: "حفظ في الصور")
+                    )
+                    .font(.system(size: 15, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                }
+                .foregroundColor(.primary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color(UIColor.secondarySystemGroupedBackground)))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.secondary.opacity(0.2), lineWidth: 1))
+                .opacity(viewModel.isExporting ? 0.65 : 1.0)
+                .contentShape(Rectangle())
             }
-            .padding(.top, 14)
+            .buttonStyle(.plain)
+            .disabled(viewModel.isExporting)
+
+            Button {
+                triggerShare()
+            } label: {
+                HStack(spacing: 6) {
+                    if viewModel.isExporting {
+                        ProgressView()
+                            .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                    } else {
+                        Image(systemName: viewModel.isVideoMode ? "video.fill" : "square.and.arrow.up")
+                            .font(.system(size: 15, weight: .semibold))
+                    }
+                    Text(lChoice(kn: "ರಫ್ತು ಮತ್ತು ಹಂಚಿಕೆ", en: "Export & Share", ar: "تصدير ومشاركة"))
+                        .font(.system(size: 15, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                .foregroundColor(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(RoundedRectangle(cornerRadius: 12).fill(Color(red: 0.12, green: 0.65, blue: 0.38)))
+                .opacity(viewModel.isExporting ? 0.65 : 1.0)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(viewModel.isExporting)
         }
     }
 
@@ -1404,6 +1590,88 @@ private struct RemoteMediaThumbnailView: View {
             if image == nil {
                 image = await RemoteBackgroundService.shared.loadThumbnail(for: item)
             }
+        }
+    }
+}
+
+/// Android AyahRangeEditorModalSheet: "Select Ayahs" with Start/End steppers and 1/2/3/5 presets.
+struct AyahRangeEditorSheet: View {
+    let suraNumber: Int
+    let surahAyahCount: Int
+    let onApply: (Int, Int) -> Void
+
+    @State private var start: Int
+    @State private var end: Int
+    @Environment(\.dismiss) private var dismiss
+
+    init(suraNumber: Int, surahAyahCount: Int, start: Int, end: Int, onApply: @escaping (Int, Int) -> Void) {
+        self.suraNumber = suraNumber
+        self.surahAyahCount = max(1, surahAyahCount)
+        self.onApply = onApply
+        _start = State(initialValue: start)
+        _end = State(initialValue: end)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(lChoice(kn: "ಆಯತ್‌ಗಳನ್ನು ಆಯ್ಕೆಮಾಡಿ", en: "Select Ayahs", ar: "اختر الآيات"))
+                    .font(.headline)
+                Text(lChoice(
+                    kn: "\(end - start + 1) ಆಯ್ಕೆಯಾಗಿದೆ · ಸೂರಾದಲ್ಲಿ \(surahAyahCount) ಆಯತ್‌ಗಳಿವೆ",
+                    en: "\(end - start + 1) selected · Surah has \(surahAyahCount) ayahs",
+                    ar: "تم تحديد \(end - start + 1) · عدد آيات السورة \(surahAyahCount)"
+                ))
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+            }
+
+            // AyahRangeSelectionLogic: moving one end pushes the other to keep start ≤ end.
+            Stepper(value: Binding(get: { start }, set: { start = $0; end = max(end, $0) }), in: 1 ... surahAyahCount) {
+                Text(lChoice(kn: "ಆರಂಭ ಆಯತ್ \(suraNumber):\(start)", en: "Start Ayah \(suraNumber):\(start)", ar: "آية البداية \(suraNumber):\(start)"))
+            }
+            Stepper(value: Binding(get: { end }, set: { end = $0; start = min(start, $0) }), in: 1 ... surahAyahCount) {
+                Text(lChoice(kn: "ಕೊನೆಯ ಆಯತ್ \(suraNumber):\(end)", en: "End Ayah \(suraNumber):\(end)", ar: "آية النهاية \(suraNumber):\(end)"))
+            }
+
+            HStack(spacing: 8) {
+                ForEach([1, 2, 3, 5], id: \.self) { count in
+                    let selected = end - start + 1 == count
+                    Button {
+                        end = min(start + count - 1, surahAyahCount)
+                    } label: {
+                        Text(count == 1
+                            ? lChoice(kn: "1 ಆಯತ್", en: "1 Ayah", ar: "آية واحدة")
+                            : lChoice(kn: "\(count) ಆಯತ್‌ಗಳು", en: "\(count) Ayahs", ar: "\(count) آيات"))
+                            .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(Capsule().fill(selected ? Color.accentColor : Color(UIColor.tertiarySystemGroupedBackground)))
+                            .foregroundColor(selected ? .white : .primary)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(start + count - 1 > surahAyahCount)
+                }
+            }
+
+            HStack {
+                Button(lChoice(kn: "ರದ್ದುಮಾಡಿ", en: "Cancel", ar: "إلغاء")) { dismiss() }
+                Spacer()
+                Button(lChoice(kn: "ಅನ್ವಯಿಸಿ", en: "Apply", ar: "تطبيق")) { onApply(start, end) }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
+        .padding(20)
+        .modifier(MediumDetentIfAvailable())
+    }
+}
+
+private struct MediumDetentIfAvailable: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 16.0, *) {
+            content.presentationDetents([.medium])
+        } else {
+            content
         }
     }
 }
