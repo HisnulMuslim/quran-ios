@@ -182,6 +182,8 @@ struct VQSheetContent: View {
                 VQWidgetGuideSheet()
             case .dayComplete(let verses):
                 VQDayCompleteSheet(verses: verses)
+            case .blockComplete(let done):
+                VQDayCompleteSheet(verses: done.verses, block: done)
             }
         }
         .vqThemed()

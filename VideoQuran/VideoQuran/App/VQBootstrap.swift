@@ -26,6 +26,15 @@ final class VQBootstrap {
         VQWidgetBridge.shared.start()
         VQHasanat.shared.load()
         VQFriday.shared.scheduleReminders()
+        #if DEBUG
+        // `-vqOpenSheet journal` (launch argument) opens My Qur'an Journey, for screenshots.
+        if UserDefaults.standard.string(forKey: "vqOpenSheet") == "journal" {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1.5))
+                VQRouter.shared.sheet = .journal
+            }
+        }
+        #endif
 
         try? FileManager.default.createDirectory(at: VQConstants.databasesURL, withIntermediateDirectories: true)
         await VQContainer.shared.downloadManager.start()

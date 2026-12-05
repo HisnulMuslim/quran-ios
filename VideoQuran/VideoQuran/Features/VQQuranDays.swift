@@ -29,12 +29,30 @@ final class VQQuranDays: ObservableObject {
     @Published private(set) var surahsEver: Set<Int>
     /// Hasanat estimated for Reading Plan pages read, per day (Tirmidhi 2910).
     @Published private(set) var hasanatLog: [String: Int]
+    /// "Which ayah stayed with you?" answers: date key → "sura:ayah", for the monthly recap.
+    @Published private(set) var keptAyahs: [String: String]
 
     private init() {
         markedDays = Set((defaults.string(forKey: key) ?? "").split(separator: ",").map(String.init))
         surahLog = defaults.dictionary(forKey: "vq.surahLog") as? [String: [Int]] ?? [:]
         surahsEver = Set(defaults.array(forKey: "vq.surahsEver") as? [Int] ?? [])
         hasanatLog = defaults.dictionary(forKey: "vq.hasanatLog") as? [String: Int] ?? [:]
+        keptAyahs = defaults.dictionary(forKey: "vq.keptAyahs") as? [String: String] ?? [:]
+    }
+
+    func keepAyah(_ verse: AyahNumber, date: Date = Date()) {
+        keptAyahs[VQKhatmahEngine.dateKey(date)] = "\(verse.sura.suraNumber):\(verse.ayah)"
+        let cutoff = VQKhatmahEngine.addDays(VQKhatmahEngine.dateKey(date), -400)
+        keptAyahs = keptAyahs.filter { $0.key >= cutoff }
+        defaults.set(keptAyahs, forKey: "vq.keptAyahs")
+    }
+
+    /// Ayahs kept in a month ("2026-12"), most recent first.
+    func keptAyahs(monthPrefix: String) -> [AyahNumber] {
+        keptAyahs.filter { $0.key.hasPrefix(monthPrefix) }.sorted { $0.key > $1.key }.compactMap { entry in
+            let parts = entry.value.split(separator: ":").compactMap { Int($0) }
+            return parts.count == 2 ? VQQuranRepository.shared.verse(sura: parts[0], ayah: parts[1]) : nil
+        }
     }
 
     // MARK: Journey records
@@ -86,8 +104,9 @@ final class VQQuranDays: ObservableObject {
         surahLog = [:]
         surahsEver = []
         hasanatLog = [:]
+        keptAyahs = [:]
         markedDays = []
-        for key in ["vq.surahLog", "vq.surahsEver", "vq.hasanatLog", key] { defaults.removeObject(forKey: key) }
+        for key in ["vq.surahLog", "vq.surahsEver", "vq.hasanatLog", "vq.keptAyahs", key] { defaults.removeObject(forKey: key) }
     }
 
     func markToday(_ date: Date = Date()) {
@@ -109,7 +128,7 @@ final class VQQuranDays: ObservableObject {
     var totalDays: Int { allDays.count }
 
     /// "2026-12" prefix of a date key.
-    private static func monthPrefix(_ date: Date) -> String { String(VQKhatmahEngine.dateKey(date).prefix(7)) }
+    static func monthPrefix(_ date: Date) -> String { String(VQKhatmahEngine.dateKey(date).prefix(7)) }
 
     var daysThisMonth: Int {
         let prefix = Self.monthPrefix(Date())
@@ -178,9 +197,11 @@ struct VQWeekDots: View {
 
 // MARK: - End of the day's reading
 
-/// Shown once when the day's Reading Plan blocks are all done.
+/// Shown when a Reading Plan block is read in the reader (with Next Block), and once when the
+/// day's blocks are all done (with a closing ayah).
 struct VQDayCompleteSheet: View {
     let verses: [AyahNumber]
+    var block: VQBlockComplete?
 
     @ObservedObject private var days = VQQuranDays.shared
     @EnvironmentObject private var settings: VQSettings
@@ -199,6 +220,9 @@ struct VQDayCompleteSheet: View {
                     VStack(spacing: 10) {
                         Image(systemName: "book.pages.fill").font(.system(size: 40)).foregroundStyle(vqGold).padding(.top, 6)
                         Text("Alhamdulillah").font(.largeTitle.weight(.bold)).foregroundStyle(vq.textPrimary)
+                        if let block {
+                            Text(block.title).font(.subheadline.weight(.semibold)).foregroundStyle(vq.isDark ? vqGold : hex(0x8A6A1F))
+                        }
                         Text(days.daysThisMonth == 1 ? "Your first day with the Qur’an this month" : "\(days.daysThisMonth) days with the Qur’an this month")
                             .font(.headline).foregroundStyle(vq.textSecondary).multilineTextAlignment(.center)
                         VQWeekDots().padding(.top, 4)
@@ -249,7 +273,20 @@ struct VQDayCompleteSheet: View {
             .scrollContentBackground(.hidden)
             .background(vq.background)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                if let page = block?.nextPage {
+                    ToolbarItem(placement: .bottomBar) {
+                        Button {
+                            dismiss()
+                            VQRouter.shared.readerJumpPage = page
+                        } label: {
+                            Label("Next Block", systemImage: "arrow.right").font(.headline)
+                        }
+                        .buttonStyle(.borderedProminent).tint(hex(0x0E5A47))
+                    }
+                }
+            }
         }
         .task { await load() }
         .presentationDetents([.large])
@@ -259,13 +296,14 @@ struct VQDayCompleteSheet: View {
         let repository = VQQuranRepository.shared
         let dayIndex = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 0
         let (sura, ayah) = Self.closingVerses[dayIndex % Self.closingVerses.count]
-        if let verse = repository.verse(sura: sura, ayah: ayah) {
+        if block == nil, let verse = repository.verse(sura: sura, ayah: ayah) {
             closing = try? await repository.ayahs([verse], translationId: settings.activeTranslationId).first
         }
         ayahs = (try? await repository.ayahs(Array(verses.prefix(300)), translationId: settings.activeTranslationId)) ?? []
     }
 
     private func share(_ ayah: VQAyah) {
+        VQQuranDays.shared.keepAyah(ayah.number)
         dismiss()
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(450)) // let the sheet close before the studio opens

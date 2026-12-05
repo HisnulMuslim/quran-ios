@@ -33,7 +33,6 @@ struct VQReaderView: View {
     @ObservedObject private var khatmah = VQKhatmahStore.shared
     /// Android dismissedKhatmahEndPage / completedKhatmahBannerBlock.
     @State private var dismissedKhatmahEndPage: Int?
-    @State private var completedKhatmahBlock: VQKhatmahBlock?
     /// When the reader reached the next block's last page, and whether its last ayah was recited:
     /// leaving after a real read (not a peek) counts the page, which no forward swipe ever will.
     @State private var heardBlockEnd = false
@@ -123,6 +122,11 @@ struct VQReaderView: View {
             trackBlockEnd(newPage)
         }
         .onChange(of: coveredByOverlay) { _, _ in syncBlockDwell() }
+        .onChange(of: router.readerJumpPage) { _, target in
+            guard let target else { return }
+            router.readerJumpPage = nil
+            withAnimation { page = target }
+        }
         .onChange(of: khatmahNextBlock?.endPage) { _, _ in trackBlockEnd(page) }
         .onChange(of: scenePhase) { _, phase in
             // Home button or app switcher: the reader is no longer on screen.
@@ -277,11 +281,6 @@ struct VQReaderView: View {
         return day.blocks.first { !$0.isCompleted && $0.contains(page: page) }
     }
 
-    /// The done banner hides again if the user taps Undo.
-    private func isStillCompleted(_ block: VQKhatmahBlock) -> Bool {
-        khatmah.today()?.blocks.first { $0.id == block.id }?.isCompleted ?? false
-    }
-
     private func trackBlockEnd(_ page: Int) {
         if khatmahNextBlock?.endPage == page {
             syncBlockDwell()
@@ -302,8 +301,17 @@ struct VQReaderView: View {
 
     private func finish(_ block: VQKhatmahBlock) {
         khatmah.markDone(block, offerUndo: true)
-        withAnimation { completedKhatmahBlock = block }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
+        // The day's last block gets the day-complete sheet from the store instead.
+        guard let today = khatmah.today(), !today.isAllTodayDone, !today.plan.justCompletedKhatmah else { return }
+        let repository = VQQuranRepository.shared
+        let verses = (block.resumePage ... max(block.resumePage, block.endPage)).flatMap { repository.page($0)?.verses ?? [] }
+        let next = today.nextPending
+        router.sheet = .blockComplete(VQBlockComplete(
+            title: "\(blockName(block)) completed",
+            verses: verses,
+            nextPage: next.flatMap { today.isNextReadyNow ? $0.resumePage : nil }
+        ))
     }
 
     /// Leaving the reader (or the app) on the block's last page after reading it (≥ 20 s of reading,
@@ -321,34 +329,7 @@ struct VQReaderView: View {
 
     @ViewBuilder
     private var khatmahRow: some View {
-        let accent = colors.isDark ? hex(0x6FD3B8) : vq.accent
-        if let done = completedKhatmahBlock, isStillCompleted(done) {
-            HStack(spacing: 8) {
-                Text("\(blockName(done)) completed!")
-                    .font(.footnote.weight(.bold)).foregroundStyle(accent).lineLimit(1)
-                Spacer(minLength: 4)
-                Button("Share Reflection") {
-                    completedKhatmahBlock = nil
-                    if let last = VQQuranRepository.shared.page(done.endPage)?.lastVerse {
-                        VQShare.present(verses: [last], asVideo: true)
-                    }
-                }
-                .font(.caption.weight(.semibold))
-                .buttonStyle(.bordered).buttonBorderShape(.capsule).tint(colors.text)
-                if let next = khatmahNextBlock {
-                    Button("Next Block") {
-                        completedKhatmahBlock = nil
-                        withAnimation { page = next.resumePage }
-                    }
-                    .font(.caption.weight(.bold))
-                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(hex(0x0E5A47))
-                }
-                Button { completedKhatmahBlock = nil } label: { Image(systemName: "xmark").font(.caption.weight(.semibold)) }
-                    .foregroundStyle(colors.secondary)
-                    .accessibilityLabel("Dismiss")
-            }
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-        } else if let block = khatmahNextBlock, page == block.endPage, dismissedKhatmahEndPage != block.endPage {
+        if let block = khatmahNextBlock, page == block.endPage, dismissedKhatmahEndPage != block.endPage {
             HStack(spacing: 8) {
                 Button { finish(block) } label: {
                     Label("Finish \(blockName(block)) (\(block.pagesLabel))", systemImage: "checkmark")

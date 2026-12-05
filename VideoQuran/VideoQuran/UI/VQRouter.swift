@@ -57,6 +57,13 @@ enum VQSettingsTab: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+struct VQBlockComplete {
+    let title: String
+    let verses: [AyahNumber]
+    /// Where the next block starts, for Next Block; nil when it is not ready yet.
+    let nextPage: Int?
+}
+
 enum VQSheet: Identifiable {
     case settings(VQSettingsTab, readerTitle: Bool)
     case translations
@@ -72,6 +79,8 @@ enum VQSheet: Identifiable {
     case widgets
     /// The day's Reading Plan is done: "Alhamdulillah" and "Which ayah stayed with you?".
     case dayComplete([AyahNumber])
+    /// One block done in the reader, more to come today: same moment, plus Next Block.
+    case blockComplete(VQBlockComplete)
 
     var id: String {
         switch self {
@@ -88,6 +97,7 @@ enum VQSheet: Identifiable {
         case .audioManager: "audioManager"
         case .widgets: "widgets"
         case .dayComplete(let verses): "dayComplete-\(verses.first?.description ?? "")"
+        case .blockComplete(let done): "blockComplete-\(done.title)-\(done.verses.first?.description ?? "")"
         }
     }
 }
@@ -107,6 +117,8 @@ final class VQRouter: ObservableObject {
     /// The Prayer Times page, pushed on the Quran tab (Home row, Settings, widgets).
     @Published var showPrayerTimes = false
     @Published var sheet: VQSheet?
+    /// The reader turns to this page (Next Block from the completion sheet).
+    @Published var readerJumpPage: Int?
     @Published var videoMode: VQVideoModeRequest?
     @Published var toast: String?
     /// Optional button on the current toast (e.g. "Undo"); such toasts stay up longer and take taps.

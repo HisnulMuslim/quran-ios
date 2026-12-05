@@ -82,7 +82,7 @@ struct VQJournalSheet: View {
 
                     Section {
                         VStack(alignment: .leading, spacing: 12) {
-                            VQWeekDots().frame(maxWidth: .infinity)
+                            VQMonthCalendar()
                             HStack {
                                 stat("This Month", "\(days.daysThisMonth)")
                                 Divider()
@@ -100,6 +100,9 @@ struct VQJournalSheet: View {
                         Text(VQQuranDays.consistencyHadith)
                     }
                     .listRowBackground(vq.card)
+
+                    VQMonthlyRecapSection()
+                        .listRowBackground(vq.card)
 
                     Section("Khatmah Path") { khatmahPath }
                         .listRowBackground(vq.card)
