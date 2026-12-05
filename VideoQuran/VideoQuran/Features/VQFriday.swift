@@ -109,6 +109,7 @@ final class VQFriday: ObservableObject {
         let key = currentFridayKey()
         router.openVideoMode(VQVideoModeRequest(start: first, range: verses, onReachEnd: { [weak self] in
             self?.markCompleted(key)
+            VQCommunity.shared.recordKahfComplete()
             VQRouter.shared.showToast("Al-Kahf complete this Friday · MashaAllah")
         }))
     }
@@ -201,6 +202,7 @@ struct VQFridayCard: View {
                     Text(VQFriday.kahfVirtue).font(.caption).foregroundStyle(vq.textSecondary).fixedSize(horizontal: false, vertical: true)
                     Text(store.isDuaHour() ? VQFriday.duaHourLine : VQFriday.salawatLine)
                         .font(.caption.weight(.medium)).foregroundStyle(gold).fixedSize(horizontal: false, vertical: true)
+                    VQCommunityLine(kahf: true)
                     HStack {
                         Text("110 ayahs · ~25 min").font(.caption.weight(.medium)).foregroundStyle(vq.textSecondary)
                         Spacer()

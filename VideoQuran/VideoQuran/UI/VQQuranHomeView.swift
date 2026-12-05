@@ -89,6 +89,8 @@ struct VQQuranHomeView: View {
                                 VQContinueReadingRow(page: settings.lastReadPage)
                             }
                             .listRowBackground(vq.card)
+                        } footer: {
+                            VQCommunityLine()
                         }
                     }
                     Section {
@@ -154,6 +156,10 @@ struct VQQuranHomeView: View {
                 }
             }
             .task(id: query) { await runSearch() }
+            .onAppear { VQCommunity.shared.refreshIfStale() }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+                VQCommunity.shared.refreshIfStale()
+            }
             .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { clock = $0 }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {

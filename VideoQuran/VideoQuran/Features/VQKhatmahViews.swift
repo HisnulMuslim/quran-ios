@@ -106,6 +106,7 @@ struct VQKhatmahHomeCard: View {
             if let line = VQMotivation.line(for: day, showHasanat: showHasanat, now: now) {
                 Text(line).font(.caption).foregroundStyle(vq.textSecondary).fixedSize(horizontal: false, vertical: true)
             }
+            VQCommunityLine().padding(.top, 2)
         }
     }
 

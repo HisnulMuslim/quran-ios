@@ -165,10 +165,13 @@ struct VQVideoModeView: View {
         .task(id: settings.activeTranslationId) { await loadSura() }
         .onAppear {
             if let night { playNightStep(night.index) } else if audioMode { startAudio(from: current) }
+            VQCommunity.shared.enter()
         }
+        .onDisappear { VQCommunity.shared.leave() }
         .onChange(of: displayed) { _, verse in
             hifzRevealed = false
             VQQuranDays.shared.recordSurah(verse.sura.suraNumber)
+            VQCommunity.shared.recordAyahs(1)
             if !reachedEnd, let onReachEnd = request.onReachEnd, verse == request.range.last {
                 reachedEnd = true
                 onReachEnd()

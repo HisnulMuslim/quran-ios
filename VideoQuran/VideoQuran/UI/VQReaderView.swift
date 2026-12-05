@@ -107,10 +107,18 @@ struct VQReaderView: View {
         .onAppear {
             settings.lastReadPage = page
             trackBlockEnd(page)
+            VQCommunity.shared.enter()
         }
-        .onDisappear(perform: completeBlockOnLeave)
+        .onDisappear {
+            completeBlockOnLeave()
+            VQCommunity.shared.leave()
+        }
         .onChange(of: page) { oldPage, newPage in
             settings.lastReadPage = newPage
+            // Turning forward finishes a page: its ayahs count towards "Together today".
+            if newPage == oldPage + 1 {
+                VQCommunity.shared.recordAyahs(VQQuranRepository.shared.page(oldPage)?.verses.count ?? 0)
+            }
             VQKhatmahStore.shared.recordPageTransition(from: oldPage, to: newPage)
             trackBlockEnd(newPage)
         }
