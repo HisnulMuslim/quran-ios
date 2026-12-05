@@ -14,6 +14,8 @@ import SwiftUI
 
 struct VQKhatmahHomeCard: View {
     @ObservedObject private var store = VQKhatmahStore.shared
+    @ObservedObject private var hasanat = VQHasanat.shared
+    @AppStorage(VQHasanat.showKey) private var showHasanat = true
     @EnvironmentObject private var router: VQRouter
     @EnvironmentObject private var player: VQAudioPlayer
     @Environment(\.vq) private var vq
@@ -21,13 +23,13 @@ struct VQKhatmahHomeCard: View {
     var body: some View {
         TimelineView(.everyMinute) { context in
             if let day = store.today(now: context.date) {
-                content(day)
+                content(day, now: context.date)
             }
         }
     }
 
     @ViewBuilder
-    private func content(_ day: VQKhatmahDay) -> some View {
+    private func content(_ day: VQKhatmahDay, now: Date) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("READING PLAN").font(.system(size: 10, weight: .bold)).tracking(0.4).foregroundStyle(vq.textSecondary)
@@ -71,16 +73,38 @@ struct VQKhatmahHomeCard: View {
                     VQPill(action: { listen(block) }) { Label("Listen", systemImage: "headphones") }
                         .frame(maxWidth: 120)
                 }
+                motivation(day, now: now)
             } else {
                 Text("Today complete").font(.subheadline.weight(.semibold)).foregroundStyle(vq.textPrimary)
                 if let minutes = day.tomorrowFajrReminderMinutes {
-                    Text("Next after Fajr (\(VQPrayerTimes.format12h(minutes)))").font(.caption).foregroundStyle(vq.textSecondary)
+                    Text("Next \(nextSlotName(day)) (\(VQPrayerTimes.format12h(minutes)))").font(.caption).foregroundStyle(vq.textSecondary)
                 }
+                motivation(day, now: now)
             }
         }
         .padding(16)
         .background(vq.card, in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(vq.stroke, lineWidth: 1))
+    }
+
+    /// The next landmark and one line of plan math (Tirmidhi / Bukhari references included).
+    @ViewBuilder
+    private func motivation(_ day: VQKhatmahDay, now: Date) -> some View {
+        let _ = hasanat.isReady // refresh once letter counts load
+        VStack(alignment: .leading, spacing: 4) {
+            if let milestone = VQMilestones.line(for: day) {
+                Label(milestone, systemImage: "flag.checkered")
+                    .font(.caption.weight(.semibold)).foregroundStyle(vqGold)
+            }
+            if let line = VQMotivation.line(for: day, showHasanat: showHasanat, now: now) {
+                Text(line).font(.caption).foregroundStyle(vq.textSecondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func nextSlotName(_ day: VQKhatmahDay) -> String {
+        if day.plan.style == .fiveSalah { return "after Fajr" }
+        return store.prayer.dailyAnchor.map { "after \($0.title)" } ?? "daily block"
     }
 
     private func statusLine(_ block: VQKhatmahBlock, _ day: VQKhatmahDay) -> String {
@@ -466,6 +490,13 @@ struct VQKhatmahSetupForm: View {
 
     private var targetKey: String { VQKhatmahEngine.dateKey(target) }
 
+    /// "4 pages after each Salah = 1 Juz' a day = the whole Qur'an in a month".
+    private var paceLine: String {
+        let quota = VQKhatmahEngine.dailyQuota(dayStartPage: startPage, pace: pace, referenceKey: VQKhatmahEngine.dateKey(), targetKey: targetKey)
+        let finish = pace == .targetDate ? VQKhatmahEngine.finishLabel(targetKey) : ""
+        return VQMotivation.paceLine(pace: pace, style: style, pagesPerDay: quota.pages, finishLabel: finish)
+    }
+
     var body: some View {
         Form {
             if isFirst {
@@ -513,11 +544,18 @@ struct VQKhatmahSetupForm: View {
             }
             .listRowBackground(vq.card)
 
-            Section("Schedule Style") {
+            Section {
                 Picker("Schedule Style", selection: $style) {
                     ForEach(VQKhatmahStyle.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
+                if style == .singleDaily {
+                    VQDailyAnchorPicker()
+                }
+            } header: {
+                Text("Schedule Style")
+            } footer: {
+                Label(paceLine, systemImage: "sparkles").font(.footnote.weight(.semibold)).foregroundStyle(vqGold)
             }
             .listRowBackground(vq.card)
 
@@ -653,7 +691,10 @@ struct VQKhatmahSettingsForm: View {
                     }
                 }
                 if store.activePlan?.style == .singleDaily {
-                    DatePicker("Daily Reminder", selection: reminderTime, displayedComponents: .hourAndMinute)
+                    VQDailyAnchorPicker()
+                    if store.prayer.dailyAnchor == nil {
+                        DatePicker("Daily Reminder", selection: reminderTime, displayedComponents: .hourAndMinute)
+                    }
                 }
             } footer: {
                 if reminderDenied {
@@ -674,6 +715,18 @@ struct VQKhatmahSettingsForm: View {
         .background(vq.background)
         .navigationTitle("Schedule & Prayer Settings")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// "Read After": a Salah (reminder after its Iqamah, moving with prayer times) or a set time.
+struct VQDailyAnchorPicker: View {
+    @ObservedObject private var store = VQKhatmahStore.shared
+
+    var body: some View {
+        Picker("Read After", selection: $store.prayer.dailyAnchor) {
+            ForEach(VQPrayerSlot.allCases) { Text($0.title).tag(VQPrayerSlot?.some($0)) }
+            Text("Set Time").tag(VQPrayerSlot?.none)
+        }
     }
 }
 

@@ -24,6 +24,7 @@ final class VQBootstrap {
         VQKhatmahStore.shared.scheduleReminders()
         VQNightRecitation.shared.scheduleReminders() // Isha moves daily: keep a week of nights queued
         VQWidgetBridge.shared.start()
+        VQHasanat.shared.load()
 
         try? FileManager.default.createDirectory(at: VQConstants.databasesURL, withIntermediateDirectories: true)
         await VQContainer.shared.downloadManager.start()

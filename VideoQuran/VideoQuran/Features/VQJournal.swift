@@ -59,6 +59,7 @@ struct VQJournalSheet: View {
     @Environment(\.vq) private var vq
     @Environment(\.dismiss) private var dismiss
     @State private var confirmClear = false
+    @AppStorage(VQHasanat.showKey) private var showHasanat = true
 
     private var accent: Color { vq.isDark ? hex(0x6FD3B8) : vq.accent }
 
@@ -92,6 +93,13 @@ struct VQJournalSheet: View {
                             ForEach(RecitationMilestoneTracker.dailyGoalOptions, id: \.self) { Text("\($0)m").tag($0) }
                         }
                         .pickerStyle(.segmented)
+                    }
+                    .listRowBackground(vq.card)
+
+                    Section {
+                        Toggle("Show Hasanat Estimate", isOn: $showHasanat)
+                    } footer: {
+                        Text("\(VQHasanat.hadithText) · \(VQHasanat.hadithReference). Shown as an estimate (≈); the reward is Allah’s, and He multiplies it for whom He wills.")
                     }
                     .listRowBackground(vq.card)
 

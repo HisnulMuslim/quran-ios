@@ -19,24 +19,39 @@ enum VQKhatmahStyle: String, CaseIterable, Identifiable, Codable {
 }
 
 enum VQKhatmahPace: String, CaseIterable, Identifiable, Codable {
-    case monthly30 = "monthly_30", steady60 = "steady_60", yearRound120 = "year_round_120", targetDate = "target_date"
+    case monthly30 = "monthly_30", steady60 = "steady_60", yearRound120 = "year_round_120"
+    /// Gentle paces for beginners: a page or two a day, finishing in under two years.
+    case twoPagesDaily = "daily_2", onePageDaily = "daily_1"
+    case targetDate = "target_date"
     var id: String { rawValue }
 
+    /// Fixed pages after each Salah; 0 for the gentle paces, whose daily pages go to the first Salahs.
     var pagesPerSalah: Int {
         switch self {
         case .monthly30, .targetDate: 4
         case .steady60: 2
         case .yearRound120: 1
+        case .twoPagesDaily, .onePageDaily: 0
         }
     }
 
-    var pagesPerDay: Int { pagesPerSalah * 5 }
+    var pagesPerDay: Int {
+        switch self {
+        case .twoPagesDaily: 2
+        case .onePageDaily: 1
+        default: pagesPerSalah * 5
+        }
+    }
+
+    var isGentle: Bool { self == .twoPagesDaily || self == .onePageDaily }
 
     var title: String {
         switch self {
         case .monthly30: "30 Days"
         case .steady60: "60 Days"
         case .yearRound120: "120 Days"
+        case .twoPagesDaily: "2 Pages a Day"
+        case .onePageDaily: "1 Page a Day"
         case .targetDate: "Target Date"
         }
     }
@@ -50,6 +65,10 @@ enum VQKhatmahPace: String, CaseIterable, Identifiable, Codable {
         case (.monthly30, .singleDaily): "20 pages/day"
         case (.steady60, .singleDaily): "10 pages/day"
         case (.yearRound120, .singleDaily): "5 pages/day"
+        case (.twoPagesDaily, .fiveSalah): "1 page after Fajr & Dhuhr · ~10 months"
+        case (.onePageDaily, .fiveSalah): "1 page after Fajr · ~20 months"
+        case (.twoPagesDaily, .singleDaily): "Gentle start · ~10 months"
+        case (.onePageDaily, .singleDaily): "Gentle start · ~20 months"
         }
     }
 
@@ -59,6 +78,7 @@ enum VQKhatmahPace: String, CaseIterable, Identifiable, Codable {
         case .monthly30: base = "30-Day Khatmah"
         case .steady60: base = "60-Day Khatmah"
         case .yearRound120: base = "120-Day Khatmah"
+        case .twoPagesDaily, .onePageDaily: base = "Gentle Khatmah"
         case .targetDate: base = "Target Khatmah"
         }
         return number > 1 ? "\(base) #\(number)" : base
@@ -98,6 +118,8 @@ struct VQPrayerSettings: Codable, Equatable {
     var salahBufferMinutes = 10
     var dailyReminderHour = 20
     var dailyReminderMinute = 0
+    /// "1 Daily Block" read after this Salah (reminder after its Iqamah); nil = the fixed daily time.
+    var dailyAnchor: VQPrayerSlot?
 
     var timeZone: TimeZone { TimeZone(identifier: timeZoneId) ?? .current }
 
@@ -106,6 +128,12 @@ struct VQPrayerSettings: Codable, Equatable {
     }
 
     func iqamahMinutes(_ slot: VQPrayerSlot) -> Int { iqamah[slot] ?? (slot == .maghrib ? 10 : 20) }
+
+    /// When the single daily block is due: after the anchor Salah's Iqamah, or the fixed time.
+    func dailyBlockMinutes(_ schedule: VQDailyPrayerSchedule) -> Int {
+        guard let dailyAnchor else { return dailyReminderHour * 60 + dailyReminderMinute }
+        return VQKhatmahEngine.reminderMinute(adhan: schedule.minutes(for: dailyAnchor), iqamah: iqamahMinutes(dailyAnchor), buffer: salahBufferMinutes)
+    }
 }
 
 struct VQKhatmahBlock: Identifiable, Equatable {
@@ -220,7 +248,7 @@ enum VQKhatmahEngine {
         var cursor = start
         for slot in 0 ..< 5 {
             guard cursor <= totalPages else { break }
-            let slotPages = (pace == .targetDate || override != nil) ? base + (slot < extra ? 1 : 0) : pace.pagesPerSalah
+            let slotPages = (pace == .targetDate || override != nil || pace.pagesPerSalah == 0) ? base + (slot < extra ? 1 : 0) : pace.pagesPerSalah
             guard slotPages > 0 else { continue }
             var end = min(cursor + slotPages - 1, totalPages)
             let isLast = slot == 4 || (base == 0 && slot == extra - 1)
@@ -307,11 +335,11 @@ enum VQKhatmahEngine {
         let nowMinutes = Calendar.current.component(.hour, from: now) * 60 + Calendar.current.component(.minute, from: now)
 
         let blocks: [VQKhatmahBlock] = dayRanges.enumerated().map { index, range in
-            let prayer = plan.style == .fiveSalah ? VQPrayerSlot.allCases[safe: index] : nil
+            let prayer = plan.style == .fiveSalah ? VQPrayerSlot.allCases[safe: index] : settings.dailyAnchor
             let adhan = settings.prayerTimesEnabled ? prayer.map { schedule.minutes(for: $0) } : nil
             let reminder: Int? = {
                 if let prayer, let adhan { return reminderMinute(adhan: adhan, iqamah: settings.iqamahMinutes(prayer), buffer: settings.salahBufferMinutes) }
-                if plan.style == .singleDaily, settings.prayerTimesEnabled { return settings.dailyReminderHour * 60 + settings.dailyReminderMinute }
+                if plan.style == .singleDaily, settings.prayerTimesEnabled { return settings.dailyBlockMinutes(schedule) }
                 return nil
             }()
             let completed = plan.dayCompletedAll || plan.currentPage > range.1
@@ -336,7 +364,7 @@ enum VQKhatmahEngine {
         let juz = min(max((max(min(max(plan.currentPage, 1), totalPages) - 2, 0)) / 20 + 1, 1), 30)
         let tomorrowFajr: Int? = settings.prayerTimesEnabled ? (plan.style == .fiveSalah
             ? reminderMinute(adhan: tomorrowSchedule.fajr, iqamah: settings.iqamahMinutes(.fajr), buffer: settings.salahBufferMinutes)
-            : settings.dailyReminderHour * 60 + settings.dailyReminderMinute) : nil
+            : settings.dailyBlockMinutes(tomorrowSchedule)) : nil
 
         return VQKhatmahDay(
             plan: plan, blocks: blocks, completedPages: completedPages,
@@ -711,6 +739,7 @@ final class VQKhatmahStore: ObservableObject {
                     let content = UNMutableNotificationContent()
                     content.title = block.prayer.map { "After \($0.title) · \(block.pagesLabel)" } ?? "Daily Reading Block · \(block.pagesLabel)"
                     content.body = "\(block.surahSpan) · Juz' \(day.currentJuz) · Page \(block.resumePage) of 604"
+                    if dayOffset == 0, let milestone = VQMilestones.line(for: day) { content.body += "\n\(milestone)" }
                     content.sound = .default
                     content.userInfo = ["vqPage": block.resumePage]
                     let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
