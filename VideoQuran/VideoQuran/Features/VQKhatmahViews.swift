@@ -1,0 +1,715 @@
+//
+//  VQKhatmahViews.swift
+//  VideoQuran
+//
+//  Reading Plan UI (Android ReelsKhatmahSheet): Home card, Today / My Plans,
+//  new-plan setup and Schedule & Prayer settings — native presentation, Android rules.
+//
+
+import CoreLocation
+import QuranKit
+import SwiftUI
+
+// MARK: - Home card
+
+struct VQKhatmahHomeCard: View {
+    @ObservedObject private var store = VQKhatmahStore.shared
+    @EnvironmentObject private var router: VQRouter
+    @EnvironmentObject private var player: VQAudioPlayer
+    @Environment(\.vq) private var vq
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            if let day = store.today(now: context.date) {
+                content(day)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ day: VQKhatmahDay) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("READING PLAN").font(.system(size: 10, weight: .bold)).tracking(0.4).foregroundStyle(vq.textSecondary)
+                Text("· Juz' \(day.currentJuz) · \(day.completedPages + (day.plan.justCompletedKhatmah ? 0 : 1)) / 604")
+                    .font(.caption.weight(.semibold)).foregroundStyle(vq.textPrimary)
+                Spacer()
+                Button { router.sheet = .khatmah } label: {
+                    HStack(spacing: 2) { Text("Manage"); Image(systemName: "chevron.right").font(.caption2.weight(.bold)) }
+                        .font(.caption.weight(.semibold))
+                }
+                .foregroundStyle(vq.textSecondary)
+            }
+
+            if day.plan.isPaused {
+                Text("Plan Paused · Page \(day.plan.currentPage) of 604").font(.subheadline.weight(.semibold)).foregroundStyle(vq.textPrimary)
+                VQPill(filled: true, action: { VQKhatmahStore.shared.resume() }) { Label("Resume Plan", systemImage: "play.fill") }
+            } else if day.plan.justCompletedKhatmah {
+                Text("MashaAllah — Khatmah Complete!").font(.subheadline.weight(.bold)).foregroundStyle(vqGold)
+                VQPill(filled: true, action: { VQKhatmahStore.shared.acknowledgeCompletion() }) { Text("Begin New Khatmah") }
+            } else if let block = day.nextPending {
+                HStack(spacing: 6) {
+                    Circle().fill(day.isNextReadyNow ? hex(0x1C9C7B) : vq.textSecondary.opacity(0.5)).frame(width: 7, height: 7)
+                    Text(statusLine(block, day)).font(.subheadline.weight(.semibold)).foregroundStyle(vq.textPrimary).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                if day.plan.style == .fiveSalah {
+                    HStack(spacing: 6) {
+                        ForEach(day.blocks) { b in
+                            Text(b.prayer?.title ?? "")
+                                .font(.caption.weight(.semibold))
+                                .frame(maxWidth: .infinity).padding(.vertical, 7)
+                                .foregroundStyle(b.isCompleted ? vq.onAccentFill : vq.textPrimary)
+                                .background(b.isCompleted ? vq.accentFill : (b.id == block.id ? vq.pillBg : .clear), in: RoundedRectangle(cornerRadius: 8))
+                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(b.id == block.id ? vq.activeBorder : vq.stroke, lineWidth: 1))
+                        }
+                    }
+                }
+                HStack(spacing: 10) {
+                    VQPill(filled: true, action: { router.openReader(VQReaderTarget(page: block.resumePage)) }) {
+                        Label(block.readLabel, systemImage: "book")
+                    }
+                    VQPill(action: { listen(block) }) { Label("Listen", systemImage: "headphones") }
+                        .frame(maxWidth: 120)
+                }
+            } else {
+                Text("Today complete").font(.subheadline.weight(.semibold)).foregroundStyle(vq.textPrimary)
+                if let minutes = day.tomorrowFajrReminderMinutes {
+                    Text("Next after Fajr (\(VQPrayerTimes.format12h(minutes)))").font(.caption).foregroundStyle(vq.textSecondary)
+                }
+            }
+        }
+        .padding(16)
+        .background(vq.card, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(vq.stroke, lineWidth: 1))
+    }
+
+    private func statusLine(_ block: VQKhatmahBlock, _ day: VQKhatmahDay) -> String {
+        let timing = day.isNextReadyNow ? "Ready now" : block.reminderMinutes.map { VQPrayerTimes.format12h($0) } ?? ""
+        let parts = [block.title, timing, "\(block.pagesLabel) (\(block.surahSpan))"].filter { !$0.isEmpty }
+        return parts.joined(separator: " · ")
+    }
+
+    private func listen(_ block: VQKhatmahBlock) {
+        guard let first = VQQuranRepository.shared.page(block.resumePage)?.firstVerse,
+              let last = VQQuranRepository.shared.page(block.endPage)?.lastVerse else { return }
+        player.play(first.array(to: last))
+    }
+}
+
+// MARK: - Sheet
+
+struct VQKhatmahSheet: View {
+    @ObservedObject private var store = VQKhatmahStore.shared
+    @EnvironmentObject private var router: VQRouter
+    @Environment(\.vq) private var vq
+    @Environment(\.dismiss) private var dismiss
+
+    private enum Tab: String, CaseIterable { case today = "Today", plans = "My Plans" }
+    @State private var tab: Tab = .today
+    @State private var path: [Route] = []
+    @State private var pendingToggle: VQKhatmahToggleRequest?
+
+    enum Route: Hashable { case newPlan, settings }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            Group {
+                if store.plans.isEmpty {
+                    VQKhatmahSetupForm(isFirst: true) { path = [] }
+                } else {
+                    List {
+                        Section {
+                            Picker("View", selection: $tab) {
+                                ForEach(Tab.allCases, id: \.self) { item in
+                                    Text(item == .plans ? "My Plans (\(store.plans.count))" : item.rawValue).tag(item)
+                                }
+                            }
+                            .pickerStyle(.segmented)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets())
+                        }
+                        switch tab {
+                        case .today: VQKhatmahTodaySections(onRead: read, pendingToggle: $pendingToggle)
+                        case .plans: VQKhatmahPlansSections()
+                        }
+                    }
+                    .scrollContentBackground(.hidden)
+                    .background(vq.background)
+                    .alert(
+                        pendingToggle?.title ?? "",
+                        isPresented: Binding(get: { pendingToggle != nil }, set: { if !$0 { pendingToggle = nil } }),
+                        presenting: pendingToggle
+                    ) { request in
+                        Button(request.confirmLabel) { request.confirm(store) }
+                        Button("Cancel", role: .cancel) {}
+                    } message: { request in
+                        Text(request.message)
+                    }
+                    #if DEBUG
+                    .task {
+                        if let index = ProcessInfo.processInfo.environment["VQ_KHATMAH_TICK"].flatMap(Int.init),
+                           let block = store.today()?.blocks[safe: index] {
+                            try? await Task.sleep(for: .seconds(1))
+                            pendingToggle = VQKhatmahToggleRequest.resolve(block, store: store)
+                        }
+                    }
+                    #endif
+                }
+            }
+            .navigationTitle("Reading Plan")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                if !store.plans.isEmpty {
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        Button { path.append(.newPlan) } label: { Image(systemName: "plus") }
+                            .accessibilityLabel("New Plan")
+                        Button { path.append(.settings) } label: { Image(systemName: "gearshape") }
+                            .accessibilityLabel("Reading Plan Settings")
+                    }
+                }
+            }
+            .navigationDestination(for: Route.self) { route in
+                switch route {
+                case .newPlan:
+                    VQKhatmahSetupForm(isFirst: false) {
+                        path = []
+                        tab = .today
+                    }
+                case .settings: VQKhatmahSettingsForm()
+                }
+            }
+            .alert("MashaAllah — Khatmah Complete!", isPresented: $store.khatmahJustCompleted) {
+                Button("Begin New Khatmah") { store.acknowledgeCompletion() }
+            } message: {
+                Text("You reached Page 604 of the Noble Qur’an. May Allah accept it from you.")
+            }
+        }
+        .tint(vq.isDark ? hex(0x6FD3B8) : vq.accent)
+        .presentationDetents([.large])
+    }
+
+    private func read(_ page: Int) {
+        dismiss()
+        router.openReader(VQReaderTarget(page: page))
+    }
+}
+
+/// A tick or un-tick on the plan screen. Both always ask first and apply only on confirmation, so
+/// there is nothing to undo (the reader is where Undo lives: there the app counts without asking).
+struct VQKhatmahToggleRequest: Identifiable {
+    enum Kind {
+        case mark
+        case markWithEarlier([VQKhatmahBlock])
+        case finishKhatmah
+        case reopen
+        case reopenWithLater([VQKhatmahBlock])
+    }
+
+    let block: VQKhatmahBlock
+    let kind: Kind
+    var id: Int { block.id }
+
+    @MainActor
+    static func resolve(_ block: VQKhatmahBlock, store: VQKhatmahStore) -> VQKhatmahToggleRequest {
+        if block.isCompleted {
+            let later = store.completedBlocks(after: block)
+            return VQKhatmahToggleRequest(block: block, kind: later.isEmpty ? .reopen : .reopenWithLater(later))
+        }
+        if block.finishesKhatmah { return VQKhatmahToggleRequest(block: block, kind: .finishKhatmah) }
+        let earlier = store.pendingBlocks(before: block)
+        return VQKhatmahToggleRequest(block: block, kind: earlier.isEmpty ? .mark : .markWithEarlier(earlier))
+    }
+
+    @MainActor
+    func confirm(_ store: VQKhatmahStore) {
+        switch kind {
+        case .reopen, .reopenWithLater: store.markNotDone(block)
+        case .mark, .markWithEarlier, .finishKhatmah: store.markDone(block)
+        }
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    var title: String {
+        switch kind {
+        case .mark: "Mark \(block.shortName) as read?"
+        case .markWithEarlier(let earlier): "Also mark \(Self.names(earlier)) as read?"
+        case .finishKhatmah: "Complete your Khatmah?"
+        case .reopen: "Mark \(block.shortName) as unread?"
+        case .reopenWithLater(let later): "Also mark \(Self.names(later)) as unread?"
+        }
+    }
+
+    var message: String {
+        switch kind {
+        case .mark:
+            "\(block.pagesLabel) · \(block.surahSpan)"
+        case .markWithEarlier:
+            "Your plan reads in order, so marking \(block.shortName) as read also marks the blocks before it."
+        case .finishKhatmah:
+            "\(block.pagesLabel) reaches the end of the Qur’an. This completes your Khatmah."
+        case .reopen:
+            "Reading resumes from Page \(block.startPage)."
+        case .reopenWithLater:
+            "Your plan reads in order, so reading resumes from Page \(block.startPage) and the blocks after it open again."
+        }
+    }
+
+    var confirmLabel: String {
+        switch kind {
+        case .mark: "Mark as Read"
+        case .markWithEarlier: "Mark All as Read"
+        case .finishKhatmah: "Complete Khatmah"
+        case .reopen, .reopenWithLater: "Mark as Unread"
+        }
+    }
+
+    private static func names(_ blocks: [VQKhatmahBlock]) -> String {
+        let list = blocks.map(\.shortName)
+        guard list.count > 1 else { return list.first ?? "" }
+        return list.dropLast().joined(separator: ", ") + " and " + list.last!
+    }
+}
+
+private struct VQKhatmahTodaySections: View {
+    let onRead: (Int) -> Void
+    @ObservedObject private var store = VQKhatmahStore.shared
+    @Environment(\.vq) private var vq
+    /// Shown by the sheet (an alert on a lazily loaded List section may never present).
+    @Binding var pendingToggle: VQKhatmahToggleRequest?
+
+    var body: some View {
+        if let day = store.today() {
+            Section {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack {
+                        Text(day.plan.name).font(.headline)
+                        Spacer()
+                        if day.plan.completedKhatmahCount > 0 {
+                            Text("\(day.plan.completedKhatmahCount) Khatmah completed")
+                                .font(.caption2.weight(.bold)).foregroundStyle(.black)
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(vqGold, in: Capsule())
+                        }
+                    }
+                    ProgressView(value: day.progress).tint(vq.isDark ? hex(0x6FD3B8) : vq.accent)
+                    HStack {
+                        Text("Juz' \(day.currentJuz) · Page \(min(day.plan.currentPage, 604)) / 604")
+                        Spacer()
+                        if day.estimatedDaysRemaining > 0 {
+                            Text("~\(day.estimatedDaysRemaining) days left")
+                        }
+                    }
+                    .font(.caption).foregroundStyle(vq.textSecondary)
+                    if !day.tentativeFinishLabel.isEmpty {
+                        Text("Est. \(day.tentativeFinishLabel)").font(.caption).foregroundStyle(vq.textSecondary)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            .listRowBackground(vq.card)
+
+            if let intense = day.intenseDailyPages {
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Intense daily pace (\(intense) pages/day)").font(.subheadline.weight(.semibold))
+                        Text("You can extend your target date anytime for a lighter pace.").font(.caption).foregroundStyle(vq.textSecondary)
+                    }
+                    Button("Extend +7 Days") { store.extendTarget(days: 7) }
+                    Button("30-Day Pace") { store.updatePace(.monthly30) }
+                }
+                .listRowBackground(vq.card)
+            }
+
+            if day.plan.isPaused {
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Plan Paused").font(.headline)
+                        Text("Paused at Page \(day.plan.currentPage) of 604 · \(day.completedBlocksToday)/\(day.blocks.count) blocks done for this session. Reminders stay muted until you resume.")
+                            .font(.caption).foregroundStyle(vq.textSecondary)
+                    }
+                    Button("Resume Plan") { store.resume() }.fontWeight(.semibold)
+                }
+                .listRowBackground(vq.card)
+            } else {
+                Section("Today’s Blocks") {
+                    ForEach(day.blocks) { block in blockRow(block) }
+                    if day.isAllTodayDone, !day.plan.justCompletedKhatmah {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Today’s quota complete — MashaAllah!").font(.subheadline.weight(.semibold))
+                            let next = VQKhatmahEngine.pageRanges(dayStartPage: day.plan.currentPage, pace: day.plan.pace, style: day.plan.style, override: day.plan.pace == .targetDate ? day.effectivePagesPerDay : nil)
+                            if let first = next.first, let last = next.last {
+                                Button(first.0 == last.1 ? "Start Next Day Early (Page \(first.0))" : "Start Next Day Early (Pages \(first.0)–\(last.1))") {
+                                    store.startNextDayEarly()
+                                }
+                            }
+                        }
+                    }
+                }
+                .listRowBackground(vq.card)
+            }
+
+            Section {
+                if !day.plan.isPaused {
+                    Button("Pause Plan") { store.pause() }
+                }
+            } footer: {
+                Text("Approximate Salah times for post-prayer reading cues — follow your local masjid for Adhan and fasting.")
+            }
+            .listRowBackground(vq.card)
+        }
+    }
+
+    // MARK: Tick / un-tick
+
+    private func toggle(_ block: VQKhatmahBlock) {
+        UISelectionFeedbackGenerator().selectionChanged()
+        pendingToggle = VQKhatmahToggleRequest.resolve(block, store: store)
+    }
+
+    private func blockRow(_ block: VQKhatmahBlock) -> some View {
+        HStack(spacing: 12) {
+            // The circle is the tick (Android): tap to mark read, tap again to mark unread.
+            Button { toggle(block) } label: {
+                Image(systemName: block.isCompleted ? "checkmark.circle.fill" : "circle")
+                    .font(.title2)
+                    .foregroundStyle(block.isCompleted ? hex(0x1C9C7B) : vq.textSecondary)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(block.isCompleted ? "\(block.shortName), read" : "\(block.shortName), not read")
+            .accessibilityHint(block.isCompleted ? "Marks this block as unread" : "Marks this block as read")
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(block.title) · \(block.pagesLabel)").font(.subheadline.weight(.semibold))
+                Text(block.surahSpan).font(.caption).foregroundStyle(vq.textSecondary)
+                if block.isCompleted, let at = block.completedAt {
+                    Text("Done · \(at.formatted(date: .omitted, time: .shortened))").font(.caption2).foregroundStyle(vq.textSecondary)
+                } else if let adhan = block.adhanMinutes, let target = block.reminderMinutes {
+                    Text("~\(VQPrayerTimes.format12h(adhan)) · Target \(VQPrayerTimes.format12h(target))").font(.caption2).foregroundStyle(vq.textSecondary)
+                } else if let target = block.reminderMinutes {
+                    Text("Target \(VQPrayerTimes.format12h(target))").font(.caption2).foregroundStyle(vq.textSecondary)
+                }
+            }
+            Spacer()
+            if !block.isCompleted {
+                Button("Read") { onRead(block.resumePage) }
+                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.small)
+            }
+        }
+    }
+}
+
+private struct VQKhatmahPlansSections: View {
+    @ObservedObject private var store = VQKhatmahStore.shared
+    @Environment(\.vq) private var vq
+    @State private var deleting: VQKhatmahPlan?
+
+    var body: some View {
+        Section {
+            ForEach(store.plans) { plan in
+                Button { store.switchTo(plan.id) } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(plan.name).font(.subheadline.weight(.semibold)).foregroundStyle(vq.textPrimary)
+                            Text("\(plan.pace.title) · \(plan.style.title) · Page \(plan.currentPage) / 604")
+                                .font(.caption).foregroundStyle(vq.textSecondary)
+                        }
+                        Spacer()
+                        badge(for: plan)
+                    }
+                }
+                .swipeActions {
+                    Button("Delete", role: .destructive) { deleting = plan }
+                }
+            }
+        } header: {
+            Text("My Reading Plans")
+        } footer: {
+            Text("Only one plan stays active on your Home screen and prayer reminders. Tap a plan to set it active.")
+        }
+        .listRowBackground(vq.card)
+        .confirmationDialog("Delete Reading Plan?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting) { plan in
+            Button("Delete", role: .destructive) { store.delete(plan.id) }
+        } message: { plan in
+            Text("Permanently remove \"\(plan.name)\" and its saved progress?")
+        }
+    }
+
+    @ViewBuilder
+    private func badge(for plan: VQKhatmahPlan) -> some View {
+        let isActive = plan.id == store.activePlanId && !plan.isPaused
+        let text = plan.justCompletedKhatmah ? "Completed" : isActive ? "Active" : "Paused"
+        Text(text).font(.caption2.weight(.bold))
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .foregroundStyle(isActive ? vq.onAccentFill : vq.textSecondary)
+            .background(isActive ? vq.accentFill : vq.pillBg, in: Capsule())
+    }
+}
+
+// MARK: - New plan
+
+struct VQKhatmahSetupForm: View {
+    let isFirst: Bool
+    let onCreated: () -> Void
+
+    @ObservedObject private var store = VQKhatmahStore.shared
+    @EnvironmentObject private var settings: VQSettings
+    @Environment(\.vq) private var vq
+
+    @State private var name = ""
+    @State private var pace: VQKhatmahPace = .monthly30
+    @State private var style: VQKhatmahStyle = .fiveSalah
+    @State private var startPage = 1
+    @State private var target = Calendar.current.date(byAdding: .day, value: 29, to: Date()) ?? Date()
+    @State private var hijri = false
+
+    private var targetKey: String { VQKhatmahEngine.dateKey(target) }
+
+    var body: some View {
+        Form {
+            if isFirst {
+                Section {
+                    Text("Finish the Noble Qur’an in calm, bite-sized blocks timed right after your five daily prayers or in one daily session.")
+                        .font(.subheadline).foregroundStyle(vq.textSecondary)
+                }
+                .listRowBackground(Color.clear)
+            }
+            Section("Plan Name (optional)") {
+                TextField("e.g. Ramadan Khatmah, Slow Reflection…", text: $name)
+            }
+            .listRowBackground(vq.card)
+
+            Section("Reading Pace") {
+                ForEach(VQKhatmahPace.allCases) { option in
+                    Button { pace = option } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(option.title).foregroundStyle(vq.textPrimary)
+                                Text(option.subtitle(style)).font(.caption).foregroundStyle(vq.textSecondary)
+                            }
+                            Spacer()
+                            if pace == option { Image(systemName: "checkmark").fontWeight(.semibold) }
+                        }
+                    }
+                }
+                if pace == .targetDate {
+                    Picker("Calendar", selection: $hijri) {
+                        Text("Gregorian").tag(false)
+                        Text("Hijri (Umm al-Qura)").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    DatePicker("Target Finish Date", selection: $target, in: Date()..., displayedComponents: .date)
+                        .environment(\.calendar, hijri ? Calendar(identifier: .islamicUmmAlQura) : Calendar(identifier: .gregorian))
+                    Button("End of Ramadan") {
+                        if let date = VQKhatmahEngine.date(fromKey: VQKhatmahEngine.nextEndOfRamadanKey()) { target = date }
+                    }
+                    let quota = VQKhatmahEngine.dailyQuota(dayStartPage: startPage, pace: .targetDate, referenceKey: VQKhatmahEngine.dateKey(), targetKey: targetKey)
+                    LabeledContent("Pace", value: "~\(quota.pages) pages/day")
+                    if quota.intense != nil {
+                        Text("Intense pace (>30 pages/day)").font(.caption).foregroundStyle(.orange)
+                    }
+                }
+            }
+            .listRowBackground(vq.card)
+
+            Section("Schedule Style") {
+                Picker("Schedule Style", selection: $style) {
+                    ForEach(VQKhatmahStyle.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
+            .listRowBackground(vq.card)
+
+            Section("Starting Page") {
+                Stepper(value: $startPage, in: 1 ... 604) {
+                    LabeledContent("Page \(startPage)", value: VQKhatmahEngine.surahName(page: startPage))
+                }
+                Button("Use Last Read (Page \(settings.lastReadPage))") { startPage = settings.lastReadPage }
+            }
+            .listRowBackground(vq.card)
+
+            Section {
+                Button {
+                    store.createPlan(pace: pace, style: style, startPage: startPage, name: name, targetEndDateKey: pace == .targetDate ? targetKey : "")
+                    onCreated()
+                } label: {
+                    Text("Start Reading Plan").fontWeight(.semibold).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(vq.background)
+        .navigationTitle(isFirst ? "Reading Plan" : "New Reading Plan")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Schedule & prayer settings
+
+struct VQKhatmahSettingsForm: View {
+    @ObservedObject private var store = VQKhatmahStore.shared
+    @Environment(\.vq) private var vq
+    @ObservedObject private var locator = VQPrayerLocation.shared
+    @State private var planName = ""
+    @State private var jumpPage = 1
+    @State private var reminderDenied = false
+
+    private var reminderTime: Binding<Date> {
+        Binding(
+            get: { Calendar.current.date(from: DateComponents(hour: store.prayer.dailyReminderHour, minute: store.prayer.dailyReminderMinute)) ?? Date() },
+            set: { date in
+                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+                store.prayer.dailyReminderHour = parts.hour ?? 20
+                store.prayer.dailyReminderMinute = parts.minute ?? 0
+            }
+        )
+    }
+
+    var body: some View {
+        Form {
+            if let plan = store.activePlan {
+                Section("Plan") {
+                    TextField("Plan Name", text: $planName).onSubmit { store.rename(planName) }
+                    Picker("Reading Pace", selection: Binding(get: { plan.pace }, set: { store.updatePace($0) })) {
+                        ForEach(VQKhatmahPace.allCases) { Text("\($0.title) · \($0.subtitle(plan.style))").tag($0) }
+                    }
+                    Picker("Schedule Style", selection: Binding(get: { plan.style }, set: { store.updateStyle($0) })) {
+                        ForEach(VQKhatmahStyle.allCases) { Text($0.title).tag($0) }
+                    }
+                    if plan.pace == .targetDate {
+                        DatePicker("Target Finish Date", selection: Binding(
+                            get: { VQKhatmahEngine.date(fromKey: plan.targetEndDateKey) ?? Date() },
+                            set: { store.updatePace(.targetDate, targetEndDateKey: VQKhatmahEngine.dateKey($0)) }
+                        ), in: Date()..., displayedComponents: .date)
+                    }
+                    Stepper("Current Page \(jumpPage)", value: $jumpPage, in: 1 ... 604)
+                    if jumpPage != plan.currentPage {
+                        Button("Move Plan to Page \(jumpPage)") { store.jump(to: jumpPage) }
+                    }
+                }
+                .listRowBackground(vq.card)
+                .onAppear {
+                    planName = plan.name
+                    jumpPage = plan.currentPage
+                }
+            }
+
+            Section {
+                NavigationLink {
+                    VQCityPicker()
+                } label: {
+                    LabeledContent("City", value: store.prayer.cityName)
+                }
+                Button {
+                    Task {
+                        if let label = await locator.detect() { VQRouter.shared.showToast("Prayer times updated for \(label)") }
+                    }
+                } label: {
+                    HStack {
+                        Label("Detect", systemImage: "location")
+                        if locator.isWorking { Spacer(); ProgressView() }
+                    }
+                }
+                if locator.failed {
+                    Text("Could not get your location. Check Location Services, or pick a city.").font(.caption).foregroundStyle(.orange)
+                }
+                Picker("Calculation Method", selection: $store.prayer.method) {
+                    ForEach(VQCalcMethod.allCases) { Text($0.displayName).tag($0) }
+                }
+                Picker("Asr Juristic", selection: $store.prayer.madhab) {
+                    ForEach(VQAsrMadhab.allCases) { Text($0.title).tag($0) }
+                }
+            } header: {
+                Text("City & Iqamah Timing")
+            } footer: {
+                Text("Prayer & Reminder Timing (shared across plans)")
+            }
+            .listRowBackground(vq.card)
+
+            Section("Iqamah After Adhan") {
+                Picker("Iqamah", selection: Binding(get: { store.iqamahPreset ?? 20 }, set: { store.setIqamahPreset($0) })) {
+                    Text("Masjid +20m").tag(20)
+                    Text("Quick +10m").tag(10)
+                    Text("Home +5m").tag(5)
+                }
+                .pickerStyle(.segmented)
+                Stepper("Salah Duration Buffer +\(store.prayer.salahBufferMinutes)m", value: $store.prayer.salahBufferMinutes, in: 0 ... 45, step: 5)
+            }
+            .listRowBackground(vq.card)
+
+            Section {
+                Toggle("Show Salah & Read Times", isOn: $store.prayer.prayerTimesEnabled)
+                Toggle(isOn: Binding(
+                    get: { store.prayer.postSalahRemindersEnabled },
+                    set: { enabled in Task { reminderDenied = !(await store.setRemindersEnabled(enabled)) && enabled } }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Post-Salah Reminders")
+                        Text("Notify right after Salah finishes; skips quietly if already read").font(.caption).foregroundStyle(vq.textSecondary)
+                    }
+                }
+                if store.activePlan?.style == .singleDaily {
+                    DatePicker("Daily Reminder", selection: reminderTime, displayedComponents: .hourAndMinute)
+                }
+            } footer: {
+                if reminderDenied {
+                    Text("Allow notifications in Settings to receive reading reminders.").foregroundStyle(.orange)
+                }
+            }
+            .listRowBackground(vq.card)
+
+            Section("Today’s Salah Times") {
+                let schedule = store.prayer.schedule(for: Date())
+                ForEach(VQPrayerSlot.allCases) { slot in
+                    LabeledContent(slot.title, value: VQPrayerTimes.format12h(schedule.minutes(for: slot)))
+                }
+            }
+            .listRowBackground(vq.card)
+        }
+        .scrollContentBackground(.hidden)
+        .background(vq.background)
+        .navigationTitle("Schedule & Prayer Settings")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct VQCityPicker: View {
+    @ObservedObject private var store = VQKhatmahStore.shared
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.vq) private var vq
+    @State private var query = ""
+
+    private var results: [VQCityPreset] {
+        let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !needle.isEmpty else { return VQPrayerTimes.cityPresets }
+        return VQPrayerTimes.cityPresets.filter { "\($0.name) \($0.country)".lowercased().contains(needle) }
+    }
+
+    var body: some View {
+        List(results) { city in
+            Button {
+                store.setCity(city)
+                dismiss()
+            } label: {
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(city.name).foregroundStyle(vq.textPrimary)
+                        Text(city.country).font(.caption).foregroundStyle(vq.textSecondary)
+                    }
+                    Spacer()
+                    if store.prayer.cityName == city.name { Image(systemName: "checkmark") }
+                }
+            }
+            .listRowBackground(vq.card)
+        }
+        .scrollContentBackground(.hidden)
+        .background(vq.background)
+        .searchable(text: $query, prompt: "Search city or country…")
+        .navigationTitle("Change City")
+    }
+}
+

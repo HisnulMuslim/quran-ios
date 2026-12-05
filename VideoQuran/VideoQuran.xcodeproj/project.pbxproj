@@ -1,0 +1,628 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A1B2C3D40000000000000014 /* AppDependencies in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D40000000000000013 /* AppDependencies */; };
+		A1B2C3D40000000000000016 /* Analytics in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D40000000000000015 /* Analytics */; };
+		A1B2C3D40000000000000018 /* AuthenticationClient in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D40000000000000017 /* AuthenticationClient */; };
+		A1B2C3D4000000000000001A /* BatchDownloader in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D40000000000000019 /* BatchDownloader */; };
+		A1B2C3D4000000000000001C /* CoreDataModel in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4000000000000001B /* CoreDataModel */; };
+		A1B2C3D4000000000000001E /* CoreDataPersistence in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4000000000000001D /* CoreDataPersistence */; };
+		A1B2C3D40000000000000020 /* LastPagePersistence in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4000000000000001F /* LastPagePersistence */; };
+		A1B2C3D40000000000000022 /* NotePersistence in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D40000000000000021 /* NotePersistence */; };
+		A1B2C3D40000000000000024 /* PageBookmarkPersistence in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D40000000000000023 /* PageBookmarkPersistence */; };
+		A1B2C3D40000000000000026 /* ReadingService in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D40000000000000025 /* ReadingService */; };
+		A1B2C3D40000000000000028 /* QuranKit in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D40000000000000027 /* QuranKit */; };
+		A1B2C3D4000000000000002A /* QuranText in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D40000000000000029 /* QuranText */; };
+		A1B2C3D4000000000000002C /* QuranTextKit in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4000000000000002B /* QuranTextKit */; };
+		A1B2C3D4000000000000002E /* TranslationService in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4000000000000002D /* TranslationService */; };
+		A1B2C3D40000000000000030 /* TranslationPersistence in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4000000000000002F /* TranslationPersistence */; };
+		A1B2C3D40000000000000032 /* ReciterService in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D40000000000000031 /* ReciterService */; };
+		A1B2C3D40000000000000034 /* QuranAudio in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D40000000000000033 /* QuranAudio */; };
+		A1B2C3D40000000000000036 /* QuranViewFeature in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D40000000000000035 /* QuranViewFeature */; };
+		A1B2C3D40000000000000038 /* NoorFont in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D40000000000000037 /* NoorFont */; };
+		A1B2C3D4000000000000003A /* NoorUI in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D40000000000000039 /* NoorUI */; };
+		A1B2C3D4000000000000003C /* Utilities in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4000000000000003B /* Utilities */; };
+		A1B2C3D4000000000000003E /* VLogging in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4000000000000003D /* VLogging */; };
+		A1B2C3D40000000000000040 /* Localization in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4000000000000003F /* Localization */; };
+		A1B2C3D40000000000000042 /* AudioUpdater in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D40000000000000041 /* AudioUpdater */; };
+		A1B2C3D4000000000000010D /* VideoQuranWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000100 /* VideoQuranWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A1B2C3D4000000000000010A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D40000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A1B2C3D40000000000000103;
+			remoteInfo = VideoQuranWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A1B2C3D4000000000000010C /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A1B2C3D4000000000000010D /* VideoQuranWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		A1B2C3D40000000000000006 /* VideoQuran.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VideoQuran.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A1B2C3D40000000000000011 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A1B2C3D40000000000000012 /* PLAN.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = PLAN.md; sourceTree = "<group>"; };
+		A1B2C3D40000000000000100 /* VideoQuranWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = VideoQuranWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		A1B2C3D40000000000000005 /* VideoQuran */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = VideoQuran;
+			sourceTree = "<group>";
+		};
+		A1B2C3D40000000000000101 /* VideoQuranWidgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = VideoQuranWidgets;
+			sourceTree = "<group>";
+		};
+		A1B2C3D40000000000000102 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A1B2C3D40000000000000008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1B2C3D40000000000000014 /* AppDependencies in Frameworks */,
+				A1B2C3D40000000000000016 /* Analytics in Frameworks */,
+				A1B2C3D40000000000000018 /* AuthenticationClient in Frameworks */,
+				A1B2C3D4000000000000001A /* BatchDownloader in Frameworks */,
+				A1B2C3D4000000000000001C /* CoreDataModel in Frameworks */,
+				A1B2C3D4000000000000001E /* CoreDataPersistence in Frameworks */,
+				A1B2C3D40000000000000020 /* LastPagePersistence in Frameworks */,
+				A1B2C3D40000000000000022 /* NotePersistence in Frameworks */,
+				A1B2C3D40000000000000024 /* PageBookmarkPersistence in Frameworks */,
+				A1B2C3D40000000000000026 /* ReadingService in Frameworks */,
+				A1B2C3D40000000000000028 /* QuranKit in Frameworks */,
+				A1B2C3D4000000000000002A /* QuranText in Frameworks */,
+				A1B2C3D4000000000000002C /* QuranTextKit in Frameworks */,
+				A1B2C3D4000000000000002E /* TranslationService in Frameworks */,
+				A1B2C3D40000000000000030 /* TranslationPersistence in Frameworks */,
+				A1B2C3D40000000000000032 /* ReciterService in Frameworks */,
+				A1B2C3D40000000000000034 /* QuranAudio in Frameworks */,
+				A1B2C3D40000000000000036 /* QuranViewFeature in Frameworks */,
+				A1B2C3D40000000000000038 /* NoorFont in Frameworks */,
+				A1B2C3D4000000000000003A /* NoorUI in Frameworks */,
+				A1B2C3D4000000000000003C /* Utilities in Frameworks */,
+				A1B2C3D4000000000000003E /* VLogging in Frameworks */,
+				A1B2C3D40000000000000040 /* Localization in Frameworks */,
+				A1B2C3D40000000000000042 /* AudioUpdater in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1B2C3D40000000000000105 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A1B2C3D40000000000000003 = {
+			isa = PBXGroup;
+			children = (
+				A1B2C3D40000000000000012 /* PLAN.md */,
+				A1B2C3D40000000000000011 /* Info.plist */,
+				A1B2C3D40000000000000005 /* VideoQuran */,
+				A1B2C3D40000000000000102 /* Shared */,
+				A1B2C3D40000000000000101 /* VideoQuranWidgets */,
+				A1B2C3D40000000000000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A1B2C3D40000000000000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A1B2C3D40000000000000006 /* VideoQuran.app */,
+				A1B2C3D40000000000000100 /* VideoQuranWidgets.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A1B2C3D40000000000000002 /* VideoQuran */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1B2C3D4000000000000000B /* Build configuration list for PBXNativeTarget "VideoQuran" */;
+			buildPhases = (
+				A1B2C3D40000000000000007 /* Sources */,
+				A1B2C3D40000000000000008 /* Frameworks */,
+				A1B2C3D40000000000000009 /* Resources */,
+				A1B2C3D4000000000000010C /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A1B2C3D4000000000000010B /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A1B2C3D40000000000000005 /* VideoQuran */,
+				A1B2C3D40000000000000102 /* Shared */,
+			);
+			name = VideoQuran;
+			packageProductDependencies = (
+				A1B2C3D40000000000000013 /* AppDependencies */,
+				A1B2C3D40000000000000015 /* Analytics */,
+				A1B2C3D40000000000000017 /* AuthenticationClient */,
+				A1B2C3D40000000000000019 /* BatchDownloader */,
+				A1B2C3D4000000000000001B /* CoreDataModel */,
+				A1B2C3D4000000000000001D /* CoreDataPersistence */,
+				A1B2C3D4000000000000001F /* LastPagePersistence */,
+				A1B2C3D40000000000000021 /* NotePersistence */,
+				A1B2C3D40000000000000023 /* PageBookmarkPersistence */,
+				A1B2C3D40000000000000025 /* ReadingService */,
+				A1B2C3D40000000000000027 /* QuranKit */,
+				A1B2C3D40000000000000029 /* QuranText */,
+				A1B2C3D4000000000000002B /* QuranTextKit */,
+				A1B2C3D4000000000000002D /* TranslationService */,
+				A1B2C3D4000000000000002F /* TranslationPersistence */,
+				A1B2C3D40000000000000031 /* ReciterService */,
+				A1B2C3D40000000000000033 /* QuranAudio */,
+				A1B2C3D40000000000000035 /* QuranViewFeature */,
+				A1B2C3D40000000000000037 /* NoorFont */,
+				A1B2C3D40000000000000039 /* NoorUI */,
+				A1B2C3D4000000000000003B /* Utilities */,
+				A1B2C3D4000000000000003D /* VLogging */,
+				A1B2C3D4000000000000003F /* Localization */,
+				A1B2C3D40000000000000041 /* AudioUpdater */,
+			);
+			productName = VideoQuran;
+			productReference = A1B2C3D40000000000000006 /* VideoQuran.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A1B2C3D40000000000000103 /* VideoQuranWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1B2C3D40000000000000107 /* Build configuration list for PBXNativeTarget "VideoQuranWidgets" */;
+			buildPhases = (
+				A1B2C3D40000000000000104 /* Sources */,
+				A1B2C3D40000000000000105 /* Frameworks */,
+				A1B2C3D40000000000000106 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A1B2C3D40000000000000101 /* VideoQuranWidgets */,
+				A1B2C3D40000000000000102 /* Shared */,
+			);
+			name = VideoQuranWidgets;
+			productName = VideoQuranWidgets;
+			productReference = A1B2C3D40000000000000100 /* VideoQuranWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A1B2C3D40000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2700;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					A1B2C3D40000000000000002 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+					A1B2C3D40000000000000103 = {
+						CreatedOnToolsVersion = 27.2;
+					};
+				};
+			};
+			buildConfigurationList = A1B2C3D4000000000000000A /* Build configuration list for PBXProject "VideoQuran" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A1B2C3D40000000000000003;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A1B2C3D40000000000000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A1B2C3D40000000000000002 /* VideoQuran */,
+				A1B2C3D40000000000000103 /* VideoQuranWidgets */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A1B2C3D40000000000000009 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1B2C3D40000000000000106 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A1B2C3D40000000000000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A1B2C3D40000000000000104 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A1B2C3D4000000000000010B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A1B2C3D40000000000000103 /* VideoQuranWidgets */;
+			targetProxy = A1B2C3D4000000000000010A /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		A1B2C3D4000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A1B2C3D4000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		A1B2C3D4000000000000000E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = VideoQuran.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 9VM9B8KX27;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Video Quran";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.reference";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location is used to calculate Salah times for where you are.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save Quran verse images and videos to your Photos library.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Choose a photo from your library as an ayah card background.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.quran.video.debug;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A1B2C3D4000000000000000F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = VideoQuran.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 9VM9B8KX27;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Video Quran";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.reference";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Your location is used to calculate Salah times for where you are.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save Quran verse images and videos to your Photos library.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Choose a photo from your library as an ayah card background.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.quran.video;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A1B2C3D40000000000000108 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = VideoQuranWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 9VM9B8KX27;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WidgetsInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Video Quran";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.quran.video.debug.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A1B2C3D40000000000000109 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = VideoQuranWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 9VM9B8KX27;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WidgetsInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Video Quran";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.quran.video.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A1B2C3D4000000000000000A /* Build configuration list for PBXProject "VideoQuran" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1B2C3D4000000000000000C /* Debug */,
+				A1B2C3D4000000000000000D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1B2C3D4000000000000000B /* Build configuration list for PBXNativeTarget "VideoQuran" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1B2C3D4000000000000000E /* Debug */,
+				A1B2C3D4000000000000000F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A1B2C3D40000000000000107 /* Build configuration list for PBXNativeTarget "VideoQuranWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A1B2C3D40000000000000108 /* Debug */,
+				A1B2C3D40000000000000109 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ..;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A1B2C3D40000000000000013 /* AppDependencies */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = AppDependencies;
+		};
+		A1B2C3D40000000000000015 /* Analytics */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = Analytics;
+		};
+		A1B2C3D40000000000000017 /* AuthenticationClient */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = AuthenticationClient;
+		};
+		A1B2C3D40000000000000019 /* BatchDownloader */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = BatchDownloader;
+		};
+		A1B2C3D4000000000000001B /* CoreDataModel */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = CoreDataModel;
+		};
+		A1B2C3D4000000000000001D /* CoreDataPersistence */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = CoreDataPersistence;
+		};
+		A1B2C3D4000000000000001F /* LastPagePersistence */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = LastPagePersistence;
+		};
+		A1B2C3D40000000000000021 /* NotePersistence */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = NotePersistence;
+		};
+		A1B2C3D40000000000000023 /* PageBookmarkPersistence */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = PageBookmarkPersistence;
+		};
+		A1B2C3D40000000000000025 /* ReadingService */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = ReadingService;
+		};
+		A1B2C3D40000000000000027 /* QuranKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = QuranKit;
+		};
+		A1B2C3D40000000000000029 /* QuranText */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = QuranText;
+		};
+		A1B2C3D4000000000000002B /* QuranTextKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = QuranTextKit;
+		};
+		A1B2C3D4000000000000002D /* TranslationService */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = TranslationService;
+		};
+		A1B2C3D4000000000000002F /* TranslationPersistence */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = TranslationPersistence;
+		};
+		A1B2C3D40000000000000031 /* ReciterService */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = ReciterService;
+		};
+		A1B2C3D40000000000000033 /* QuranAudio */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = QuranAudio;
+		};
+		A1B2C3D40000000000000035 /* QuranViewFeature */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = QuranViewFeature;
+		};
+		A1B2C3D40000000000000037 /* NoorFont */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = NoorFont;
+		};
+		A1B2C3D40000000000000039 /* NoorUI */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = NoorUI;
+		};
+		A1B2C3D4000000000000003B /* Utilities */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = Utilities;
+		};
+		A1B2C3D4000000000000003D /* VLogging */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = VLogging;
+		};
+		A1B2C3D4000000000000003F /* Localization */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = Localization;
+		};
+		A1B2C3D40000000000000041 /* AudioUpdater */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D40000000000000010 /* XCLocalSwiftPackageReference ".." */;
+			productName = AudioUpdater;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = A1B2C3D40000000000000001 /* Project object */;
+}

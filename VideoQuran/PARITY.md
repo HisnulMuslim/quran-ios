@@ -1,0 +1,125 @@
+# Video Quran: Android → iOS parity checklist
+
+> **Design rule (decided 2026-12-04):** features, flows, business logic, backend JSON, labels and brand
+> (emerald/gold palette, dark styles, Quran fonts, surah banner, ambient video backdrops) match Android.
+> UI chrome is native iOS: TabView, large-title NavigationStack, `.searchable`, grouped Form settings,
+> swipe actions/context menus, segmented pickers. Immersive screens (Reader, Video Mode, For You)
+> keep their custom chrome, as Apple Books and Photos do. "Parity" below means same capability,
+> not same pixels.
+
+Spec sources: the running Android app (`com.quran.video.debug` on the Pixel 9 Pro XL emulator), `videoquran/src/main/res/values/strings.xml`, and the Antigravity handoff notes. Every label below is Android's exact string.
+
+Status: ✅ matches Android · 🟡 partial · ⬜ not started
+
+## 1. App shell and theme
+| Item | Android | Status |
+|---|---|---|
+| Tabs | Quran · For You · My Videos | ✅ |
+| Light palette | `#F6F4EE` background, `#0E4A38` emerald | ✅ |
+| Dark styles | Obsidian Emerald (`#101212`), Smoked Espresso (`#110F0D`) | ✅ |
+| App Theme | System / Light / Dark | ✅ |
+| Onboarding | Choose Your Quran Language, 2-column grid, Arabic Only tile, Download & Continue | ✅ |
+
+## 2. Quran (home) tab
+| Item | Android | Status |
+|---|---|---|
+| Top bar | Video Quran · Save/Tag · Search · Languages (`EN` pill) · Appearance · More | ✅ |
+| More menu | Saved & Tags · Jump to Ayah · My Qur'an Journal · Monthly Reading Plan · Rate App · Share App · Contact Us · More Apps · About Us · About Sources | ✅ |
+| Monthly Plan card | MONTHLY PLAN · Juz' 1 · 5/604 · Manage; After Fajr · Ready now; 5 prayer slots; Read p. 5–8 / Listen | ✅ |
+| Daily verse card | FRIDAY REMINDER / DAILY VERSE / FEATURED pill · `Al-Kahf • 18:10 ›` · play · reminder bell · Another verse; Arabic; translation; Share as Image / Share as Video | ✅ |
+| Before Sleep card | Recite before you sleep (from its start time → Fajr), Recite along; ⋯ menu: Customize / Hide for tonight (Undo bar); first on Home while pending, a one-line "Recited tonight · Play again" row below the reading cards once done | ✅ Plays the fixed-order playlist in Video Mode (Quls ×3 with a 4 s pause before each repeat); marks the night done; same Home order and menu |
+| Surah index | `Juz' N` sections with start marker (`Al-Baqarah 2:142`), number circle, clean English name, `Makki • 7 Verses`, Arabic name | ✅ |
+| Search | Surahs / Matching Ayahs sections, prompt "Type an Ayah reference (e.g. 2:255), word, or Surah name" | ✅ |
+
+## 3. Reader
+| Item | Android | Status |
+|---|---|---|
+| Paging | Mushaf page pager, 604 pages, right-to-left | ✅ |
+| Header | `1. Al-Fatihah ⌄` / `Page 1 • Juz 1 • English`; Jump · Translations · Settings | ✅ |
+| Surah banner | Ornamental frame, `Surah Al-Fatihah`, `Makki • 7 Ayahs` | ✅ |
+| Ayah row | Arabic with ayah-end number, translation with footnote markers, layout Divider/Bands/Cards/Left Bar | ✅ |
+| Tap | Toggles immersive mode with a `Page 1 • Juz 1` pill | ✅ |
+| Long-press | Selects an ayah; selection bar `Selected 1:3 • 1 ayah` · Save/Tag · Copy · Clear | ✅ |
+| Bottom bar | Play 1:1 · Video · reciter ⌄ · Learning & Hifz Repeat · Save/Tag; Share as Image · Share as Video | ✅ |
+| Playback | Highlight and auto-page while reciting | ✅ |
+| Word-by-word highlight | `word_alignment.db` | 🟡 Video Mode and For You (Android scope), amber active word. Works for gapless reciters with schema-v2 timings; legacy DBs for Idrees Abkar, Minshawi Murattal and Yasser Dussary are upgraded from files.quran.app on first play. QDC `_wbw` reciters are not in the iOS catalog |
+
+## 4. Video Mode
+| Item | Android | Status |
+|---|---|---|
+| Top bar | ✕ · `1. Al-Fatihah ⌄ / Ayah 3 / 7 · p. 1` · hide translation · Save · Fullscreen · Share | ✅ |
+| Silent / Audio toggle | Silent = tap verse for next | ✅ Hifz eye, tap to reveal, progress ring |
+| Backdrop | Auto Ambient Video · Calm Gradient · Still Photos · Ambient Loop Videos | ✅ |
+| Controls | range chip · Repeat · Prev · Play/Pause · Next · Sleep timer; reciter · translation · Background · Size −/+ | ✅ |
+| Gestures | tap = fullscreen, double-tap left/right/center, horizontal swipe | ✅ |
+
+## 5. For You
+| Item | Android | Status |
+|---|---|---|
+| Feed | Vertical pager over curated verses with per-verse video backgrounds | ✅ |
+| Top bar | `All ⌄` topics (All, Mercy, Sabr & Peace, Dua & Tawbah, Short Surahs) · `1× Next / 3× Next / ∞ Loop` · translation · mute | ✅ |
+| Side actions | Share · Edit · Save · Read | ✅ |
+| Footer | `At-Taghabun • 64:11 التغابن`, reciter pill with Auto, progress bar | ✅ |
+
+## 6. My Videos
+| Item | Android | Status |
+|---|---|---|
+| Generated Videos | List of exported videos | ✅ |
+| Create card | Create your first Quran video · Select Ayahs (Surah, Start/End Ayah steppers, 1/2/3/5 Ayahs chips) · Create Video | ✅ |
+
+## 7. Sheets and screens
+| Item | Status |
+|---|---|
+| Settings sheet: General / Reading / Audio tabs (App Theme, Dark Style, Reading Theme Light/Cream/Sage/Slate/Dark, Text Sizes, Arabic Script Font Hafs Bold/Kitab/Naskh/System, Text Mode, Ayah Layout, Default Reciter, Default Playback Speed) | ✅ |
+| Quran Translations sheet (Arabic Only + list with native name • English name, Download/Downloaded, Refresh list) | ✅ |
+| Saved & Tags (All, Read Later, Memorize, Study, Make Video; notes; Read/Practice/Video/Edit; Manage Tags) | ✅ |
+| Jump to Ayah (Page Number 1–604 OR Surah & Ayah; Share as Video · Go) | ✅ |
+| About Us / About Sources / Rate / Share / Contact | ✅ |
+| Learning & Hifz Repeat (range presets, repeat each ayah/range, recite-after-me pause, speed) | ✅ |
+| Offline Audio Manager (reciter stats, per-surah download/remove, Download All, Remove All) | ✅ |
+| My Qur'an Journal (private on-device time log, 60 s idle timeout, daily goal, last 7 days, Jumu'ah time) | ✅ Same clock as the watermark tiers (shared RecitationMilestoneTracker, Android keys and log format); the old reading_journal.json is imported once |
+| Monthly Reading Plan (Khatmah, prayer times, reminders, My Plans) | ✅ Reader "Finish block" banner not ported |
+| Daily Verse Reminder notifications (time, Preview Reminder, Share as Video / Share as Image actions) | ✅ iOS queues the next 7 days ahead and refreshes on launch |
+| Before Sleep settings: on/off switch, When to show = After Isha (+30/60/90/120) or Set time (time picker), "Tonight: X until Fajr (Y)", optional bedtime reminder notification (off by default; skips nights recited or hidden), recitations; Settings row shows the schedule + "Schedule & reminder" link | ✅ |
+| Home Screen widget "Today" (small/medium/large: next prayer + live countdown; plan block / Before Sleep / Continue Reading with Read button; no configuration, follows app settings) + Lock Screen "Next Prayer" (iOS only); add from Settings › Add a widget (Android: one-tap pin via the launcher; iOS: guide with live previews, as iOS has no pin API) and a one-time "Add widget" tip after creating the first plan | ✅ |
+| Home Screen widget "Prayer Times" (small/medium/large: Fajr, Sunrise and the five prayers with the Hijri date; next highlighted with a live countdown, a prayer begun in the last 30 min reads "Now", switches to tomorrow 30 min after Isha) + Settings › Hijri date adjustment (−2…+2 days, used by the widget) | ✅ |
+| Prayer Times page (a full page, not a sheet; opened from a Home row showing the next prayer, Settings and both widgets): the day's times with the Hijri date and next-prayer countdown, the plan block under each Salah (Read) and Before Sleep under Isha (Recite; at the top after Isha), City & method, Hijri adjustment, "follow your local masjid" note | ✅ |
+| Before Sleep in Video Mode: progress label in the player panel, in place of the range pill so nothing covers the ayah ("Before Sleep · 3 of 5 · Ayat al-Kursi · Round 2 of 3"); Next / Previous move ayah by ayah inside a step and on to the next / previous step, never out of the list; between Quls rounds an 8 s prompt "Blow into your hands and wipe over your body · Round 2 of 3 starts in 8" with Continue; at the end a silent completion card with the sleeping dua (Bukhari 6324) and Done, which closes Video Mode | ✅ |
+| Clear Cache (Caches + tmp only; keeps My Videos and downloads) | ✅ |
+| Pinch-to-zoom (Reader: stepped text size like Kannada Quran iOS; Video Mode: continuous 18–64 like Android) | ✅ |
+
+## 8. Share Studio (shared with Kannada Quran, as on Android)
+| Item | Status |
+|---|---|
+| Tabs: Video = Style · Audio & Range · Attribution; Image = Style · Attribution | ✅ |
+| Bottom bar: Save · Export & Share | ✅ |
+| Watermark & Milestones: Full Badge (QR) / Minimal Credit (45 min) / No Badge (3 h), Jumu'ah 2x, progress, unlock toast, debug chips | ✅ Tracker counts foreground activity (touch within 60 s) and recitation playback in both apps |
+| "Share in Ongoing Reward" dialog (Keep Minimal Link / Keep Full Badge / Hide Anyway) | ✅ |
+| Closing Du'a outro: Off / Preset Du'a (8) / For Deceased (3 templates, name, gender), Preview End Card, audio fade | ✅ 0.52 s crossfade into the end card |
+| Accompanying Text (Media Only / Link Only / Full Text) | ✅ |
+| Background generation: "Background" button + hint, progress row with Cancel in My Videos, "Quran video ready • Tap to view or share" / "Video export failed" notifications | ✅ iOS 26+: continued-processing task (system progress UI, cancellable there; CPU rendering while backgrounded). iOS 17–25: ~30 s after leaving the app, then "Open the app to finish" and it resumes on return |
+| My Videos: inline create card only when empty; "+" toolbar → Create Video sheet ("Open in Edit Studio") | ✅ |
+| My Videos gallery shared with Kannada Quran (studio toolbar button + Settings → My Videos on iOS and Android) | ✅ |
+| Ayah Range "Change" row in Audio & Range ✅; Highlight word with audio in exports | 🟡 |
+
+## 9. Gaps found by label sweep (2026-12-04)
+Every label the Android app uses was checked against the iOS sources.
+| Item | Android | Status |
+|---|---|---|
+| Continue Reading on Home: full card when no Khatmah plan; with a plan, a slim row under the plan card only when the last-read page is more than one page from the plan's page (not right after a Khatmah) | ReelsMainActivity | ✅ |
+| Clear Cache blocked while a video export runs ("Wait until the active video export finishes") | ReelsReaderSheets | ✅ |
+| Video Mode Bismillah line on ayah 1 (not 1:1 or 9:1), lit while the basmala is recited | ReelsVideoModeStage | ✅ |
+| Search empty state: prompt + "Quick Picks & Popular Topics" chips; "No matching Surahs or Ayahs found" | ReelsMainActivity | ✅ |
+| Khatmah reader banner: "<block> completed!" · Next Block · Share Reflection | ReelsMainActivity | ✅ |
+| Video Mode Hifz: hide text, "Tap to reveal" | ReelsVideoModeStage | ✅ |
+| Learning Repeat: "Choose Ayah" picker, "Restrict playback to range" | ReelsLearningRepeatSheet | ✅ |
+| Audio Manager "Check for updates" (refresh outdated audio/timing files) | ReelsAudioManager | ✅ |
+| Translations "N update(s) available" banner · Update All | ReelsReaderSheets | ✅ |
+| For You: one-time "It is better to let the ayah finish" hint on mid-ayah swipe; "Paused • Tap card to resume" | PreviewTabScreen | ✅ |
+
+| Reading plan: the circle is the tick (tap again to un-tick); every plan-screen tick and un-tick asks first and has no Undo; in the reader, counts the app makes on its own (swipe finishing a block, Finish row, leaving the last page, recitation end) show "… · Undo", "Fajr · page 2 of 4" in the reader, last page counted on leaving after ≥ 20 s or once its last ayah is recited; "Restart Page 1" removed (Settings › Current Page covers it) | ReelsKhatmahSheet · ReelsMainActivity (both platforms) | ✅ |
+| Monthly Reading Plan renamed "Reading Plan" everywhere (titles, Home card label, notification channel) | ✅ |
+| Prayer location: "Use my location" (Prayer Times page and Reading Plan settings) saves exact coordinates for wherever the user is, desert or road; named in the app's language, or "24.00°N, 39.60°E" where there is no place name. Runs only when tapped. Picking a listed city replaces it. One prayer setting feeds Prayer Times, both widgets, Reading Plan reminders and Before Sleep | ✅ |
+| Prayer Times page after midnight: the Isha line shows the coming evening's Before Sleep; last night's, if not yet recited, shows at the top until Fajr | ✅ |
+| Video Mode controls: the ayah area is measured between the bars showing (no text under the top bar, mode switch or player); single tap shows / hides at once (a second tap close behind undoes it and acts as the double tap); while reciting, controls hide after 4 s untouched, leaving only the Before Sleep step (or surah · ayah) and a progress line at the top; a pause, a sheet or a Before Sleep card brings them back | ✅ |
+| Before Sleep settings in plain sight: "Customize" on the Home card (and an icon on the done-tonight line), and tapping the Before Sleep label in the player opens them | ✅ |
