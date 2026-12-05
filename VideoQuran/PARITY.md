@@ -123,3 +123,20 @@ Every label the Android app uses was checked against the iOS sources.
 | Prayer Times page after midnight: the Isha line shows the coming evening's Before Sleep; last night's, if not yet recited, shows at the top until Fajr | ✅ |
 | Video Mode controls: the ayah area is measured between the bars showing (no text under the top bar, mode switch or player); single tap shows / hides at once (a second tap close behind undoes it and acts as the double tap); while reciting, controls hide after 4 s untouched, leaving only the Before Sleep step (or surah · ayah) and a progress line at the top; a pause, a sheet or a Before Sleep card brings them back | ✅ |
 | Before Sleep settings in plain sight: "Customize" on the Home card (and an icon on the done-tonight line), and tapping the Before Sleep label in the player opens them | ✅ |
+
+## 10. Motivation layer (iOS first, 2026-12-06): Android ⬜ to mirror
+
+Built on iOS first. Android still has to get it (`videoquran`; keep the same pace raw values, preference keys and wording). Status below is Android's.
+
+| Item | iOS source | Android |
+|---|---|---|
+| Gentle paces "2 Pages a Day" (`daily_2`) / "1 Page a Day" (`daily_1`), default name "Gentle Khatmah" | VQKhatmah | ⬜ |
+| Single daily block anchored to a Salah: "Read After" Fajr…Isha or Set Time (`dailyAnchor`, nil = fixed time); reminder after that Iqamah + buffer | VQKhatmah · VQKhatmahViews | ⬜ |
+| Plan math line ("4 pages after each Salah = 1 Juz’ a day = the whole Qur’an in a month", "N Khatmahs a year", "Just 1 page a day = … months") on setup and the Home card | VQMotivation | ⬜ |
+| Next landmark: "Today you reach Ayat al-Kursi" / "6 pages to Juz’ 4 · ~2 days"; also in today's reminder | VQMotivation · VQKhatmah | ⬜ |
+| Hasanat estimate: letters × 10 (Tirmidhi 2910), Uthmani letters 0621–063A, 0641–064A, 0671, 06C1, 06CC (1:1 = 19); "≈ N hasanat in this block"; on by default, hide switch `showHasanat` | VQMotivation | ⬜ |
+| Days with the Qur’an (never resets, no streaks): plan block, Before Sleep, Al-Kahf or ≥ 60 s Journal time marks the day; week dots + "N days with the Qur’an this month" on the plan card | VQQuranDays | ⬜ |
+| Day-complete sheet: Alhamdulillah · days this month · week dots · Bukhari 6464 · rotating closing ayah (29:69, 13:28, 94:5, 2:152) · "Which ayah stayed with you?" → share as video (Muslim 1893) | VQQuranDays | ⬜ |
+| Jumu’ah card: Al-Kahf from Thursday Maghrib to Friday Maghrib; virtue (Sahih al-Jami’ 6470), salawat / du’a hour line (Abu Dawud 1047/1048); Read · Recite along (done on reaching 18:110); ⋯ Remind Me Every Friday (after Fajr Iqamah) · Hide This Friday (Undo); done line "Done this Friday · Play again" | VQFriday | ⬜ |
+| "My Qur’an Journal" → "My Qur’an Journey": week story, Days with the Qur’an, Khatmah path (30 Juz’), Surah map (114), Hasanat, Time, Gentle daily goal, Clear Journey History | VQJournal | ⬜ |
+| Community counts (backend `VideoQuranCommunity` module, `https://api.hisnulmuslimdua.com/api/vq/`): heartbeat every 60 s while Reader / Video Mode is on screen, ayahs batched to `ayahs-read`, Al-Kahf `kahf_complete`; "N reading the Qur’an now" (≥ 20) else "Together today: N ayahs read" (≥ 500), "N completed Al-Kahf today" (≥ 10); hidden when unreachable | VQCommunity | ⬜ (`platform: "android"`) |
