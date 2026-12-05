@@ -50,6 +50,7 @@ struct VQVideoModeView: View {
     @State private var pinchStartSize: Double?
     /// Hifz: the current ayah stays blurred until revealed; resets on every new ayah.
     @State private var hifzRevealed = false
+    @State private var reachedEnd = false
 
     private enum LocalSheet: Identifiable {
         case backdrop, translations, saveTag([AyahNumber]), nightSettings
@@ -165,7 +166,13 @@ struct VQVideoModeView: View {
         .onAppear {
             if let night { playNightStep(night.index) } else if audioMode { startAudio(from: current) }
         }
-        .onChange(of: displayed) { _, _ in hifzRevealed = false }
+        .onChange(of: displayed) { _, verse in
+            hifzRevealed = false
+            if !reachedEnd, let onReachEnd = request.onReachEnd, verse == request.range.last {
+                reachedEnd = true
+                onReachEnd()
+            }
+        }
         .onChange(of: player.currentAyah) { _, verse in
             if let verse, verse.sura == sura { current = verse }
         }

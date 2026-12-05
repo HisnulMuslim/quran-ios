@@ -605,6 +605,7 @@ final class VQKhatmahStore: ObservableObject {
         let before = VQKhatmahEngine.normalize(plan, today: today)
         replace(updated)
         if completed { khatmahJustCompleted = true }
+        afterReading(before: before, after: updated)
         // Pages inside a block count silently; a swipe that finishes a block was counted by the app,
         // so it gets the "… · Undo" bar.
         let finished = Set(updated.completedBlockTimestamps.keys).subtracting(before.completedBlockTimestamps.keys)
@@ -632,9 +633,27 @@ final class VQKhatmahStore: ObservableObject {
 
     private func markCompleted(through page: Int) {
         guard let plan = activePlan else { return }
-        let (updated, completed) = VQKhatmahEngine.markCompleted(plan, through: page, today: VQKhatmahEngine.dateKey())
+        let today = VQKhatmahEngine.dateKey()
+        let (updated, completed) = VQKhatmahEngine.markCompleted(plan, through: page, today: today)
         replace(updated)
         if completed { khatmahJustCompleted = true }
+        afterReading(before: VQKhatmahEngine.normalize(plan, today: today), after: updated)
+    }
+
+    /// A finished block makes today a day with the Qur'an; finishing the whole day (not the
+    /// Khatmah, which has its own celebration) opens the "Alhamdulillah" sheet.
+    private func afterReading(before: VQKhatmahPlan, after: VQKhatmahPlan) {
+        guard after.completedBlockTimestamps.count > before.completedBlockTimestamps.count || after.dayCompletedAll else { return }
+        VQQuranDays.shared.markToday()
+        guard !before.dayCompletedAll, after.dayCompletedAll, !after.justCompletedKhatmah else { return }
+        let lastPage = max(after.dayStartPage, after.currentPage - 1)
+        let repository = VQQuranRepository.shared
+        let verses = (after.dayStartPage ... lastPage).flatMap { repository.page($0)?.verses ?? [] }
+        guard !verses.isEmpty else { return }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(600)) // after the "… marked as read" toast or sheet change
+            VQRouter.shared.sheet = .dayComplete(verses)
+        }
     }
 
     private func updateActive(_ change: (inout VQKhatmahPlan) -> Void) {

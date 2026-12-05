@@ -43,6 +43,13 @@ struct VQKhatmahHomeCard: View {
                 .foregroundStyle(vq.textSecondary)
             }
 
+            HStack(alignment: .center) {
+                VQWeekDots(compact: true)
+                Spacer(minLength: 6)
+                Text(daysLine).font(.caption2.weight(.semibold)).foregroundStyle(vq.textSecondary)
+                    .multilineTextAlignment(.trailing).lineLimit(2)
+            }
+
             if day.plan.isPaused {
                 Text("Plan Paused · Page \(day.plan.currentPage) of 604").font(.subheadline.weight(.semibold)).foregroundStyle(vq.textPrimary)
                 VQPill(filled: true, action: { VQKhatmahStore.shared.resume() }) { Label("Resume Plan", systemImage: "play.fill") }
@@ -100,6 +107,11 @@ struct VQKhatmahHomeCard: View {
                 Text(line).font(.caption).foregroundStyle(vq.textSecondary).fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    private var daysLine: String {
+        let count = VQQuranDays.shared.daysThisMonth
+        return count == 1 ? "1 day with the Qur’an\nthis month" : "\(count) days with the Qur’an\nthis month"
     }
 
     private func nextSlotName(_ day: VQKhatmahDay) -> String {

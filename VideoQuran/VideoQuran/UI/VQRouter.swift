@@ -40,12 +40,15 @@ struct VQVideoModeRequest: Identifiable {
     let range: [AyahNumber]
     /// Before Sleep playlist to follow, step by step.
     let night: VQNightSession?
+    /// Called once when the last ayah of `range` is reached (Friday Al-Kahf marks itself done).
+    let onReachEnd: (@MainActor () -> Void)?
 
-    init(start: AyahNumber, range: [AyahNumber]? = nil, night: VQNightSession? = nil) {
+    init(start: AyahNumber, range: [AyahNumber]? = nil, night: VQNightSession? = nil, onReachEnd: (@MainActor () -> Void)? = nil) {
         sura = start.sura
         self.start = start
         self.range = range ?? [start]
         self.night = night
+        self.onReachEnd = onReachEnd
     }
 }
 
@@ -67,6 +70,8 @@ enum VQSheet: Identifiable {
     case nightCustomize
     case audioManager
     case widgets
+    /// The day's Reading Plan is done: "Alhamdulillah" and "Which ayah stayed with you?".
+    case dayComplete([AyahNumber])
 
     var id: String {
         switch self {
@@ -82,6 +87,7 @@ enum VQSheet: Identifiable {
         case .nightCustomize: "nightCustomize"
         case .audioManager: "audioManager"
         case .widgets: "widgets"
+        case .dayComplete(let verses): "dayComplete-\(verses.first?.description ?? "")"
         }
     }
 }

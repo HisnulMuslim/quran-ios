@@ -180,6 +180,8 @@ struct VQSheetContent: View {
                 VQAudioManagerSheet()
             case .widgets:
                 VQWidgetGuideSheet()
+            case .dayComplete(let verses):
+                VQDayCompleteSheet(verses: verses)
             }
         }
         .vqThemed()

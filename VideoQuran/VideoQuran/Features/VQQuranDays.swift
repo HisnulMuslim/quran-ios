@@ -1,0 +1,214 @@
+//
+//  VQQuranDays.swift
+//  VideoQuran
+//
+//  "Days with the Qur'an": a count that never resets (no streaks). A day counts when the reader
+//  spends a minute with the Qur'an (My Qur'an Journal), finishes a Reading Plan block, recites
+//  Before Sleep or Al-Kahf on Friday. Plus the end-of-day moment: "Alhamdulillah", the week,
+//  a closing ayah and "Which ayah stayed with you?" leading into the Share Studio.
+//
+
+import QuranKit
+import QuranViewFeature
+import SwiftUI
+
+@MainActor
+final class VQQuranDays: ObservableObject {
+    static let shared = VQQuranDays()
+
+    /// Journal seconds that make a day count on their own.
+    static let journalThresholdSeconds = 60
+    static let consistencyHadith = "“The most beloved deeds to Allah are the most consistent, even if small.” · Bukhari 6464, Muslim 783"
+
+    private let defaults = UserDefaults.standard
+    private let key = "vq.quranDays"
+
+    @Published private(set) var markedDays: Set<String>
+
+    private init() {
+        markedDays = Set((defaults.string(forKey: key) ?? "").split(separator: ",").map(String.init))
+    }
+
+    func markToday(_ date: Date = Date()) {
+        let today = VQKhatmahEngine.dateKey(date)
+        guard !markedDays.contains(today) else { return }
+        markedDays.insert(today)
+        defaults.set(markedDays.sorted().joined(separator: ","), forKey: key)
+    }
+
+    /// Every day that counts: marked days plus Journal days with at least a minute.
+    var allDays: Set<String> {
+        let journal = RecitationMilestoneTracker.shared.journalDailySeconds
+            .filter { $0.value >= Self.journalThresholdSeconds }.keys
+        return markedDays.union(journal)
+    }
+
+    func counts(_ date: Date) -> Bool { allDays.contains(VQKhatmahEngine.dateKey(date)) }
+
+    var totalDays: Int { allDays.count }
+
+    /// "2026-12" prefix of a date key.
+    private static func monthPrefix(_ date: Date) -> String { String(VQKhatmahEngine.dateKey(date).prefix(7)) }
+
+    var daysThisMonth: Int {
+        let prefix = Self.monthPrefix(Date())
+        return allDays.filter { $0.hasPrefix(prefix) }.count
+    }
+
+    /// The month with the most days, e.g. ("Ramadan 1447", 29) — Hijri months, as worship is counted.
+    var bestMonth: (label: String, days: Int)? {
+        let hijri = Calendar(identifier: .islamicUmmAlQura)
+        let formatter = DateFormatter()
+        formatter.calendar = hijri
+        formatter.locale = Locale(identifier: "en")
+        formatter.dateFormat = "MMMM y"
+        var byMonth: [String: Int] = [:]
+        for key in allDays {
+            guard let date = VQKhatmahEngine.date(fromKey: key) else { continue }
+            byMonth[formatter.string(from: date), default: 0] += 1
+        }
+        return byMonth.max { $0.value < $1.value }.map { ($0.key, $0.value) }
+    }
+
+    /// This week, Monday to Sunday.
+    func week(now: Date = Date()) -> [(date: Date, counts: Bool, isToday: Bool)] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.firstWeekday = 2
+        let start = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? now
+        let days = allDays
+        return (0 ..< 7).compactMap { offset in
+            guard let date = calendar.date(byAdding: .day, value: offset, to: start) else { return nil }
+            return (date, days.contains(VQKhatmahEngine.dateKey(date)), calendar.isDate(date, inSameDayAs: now))
+        }
+    }
+}
+
+// MARK: - Week dots
+
+struct VQWeekDots: View {
+    @ObservedObject private var days = VQQuranDays.shared
+    @ObservedObject private var journal = RecitationMilestoneTracker.shared
+    @Environment(\.vq) private var vq
+    var compact = false
+
+    var body: some View {
+        let _ = journal.journalDailySeconds.count // refresh when the Journal adds a day
+        HStack(spacing: compact ? 6 : 10) {
+            ForEach(days.week(), id: \.date) { day in
+                VStack(spacing: 3) {
+                    Text(day.date.formatted(.dateTime.weekday(.narrow)))
+                        .font(.system(size: compact ? 9 : 11, weight: .semibold))
+                        .foregroundStyle(day.isToday ? vq.textPrimary : vq.textSecondary)
+                    ZStack {
+                        Circle().fill(day.counts ? vqGold : vq.pillBg)
+                        if day.counts {
+                            Image(systemName: "checkmark").font(.system(size: compact ? 8 : 10, weight: .bold)).foregroundStyle(hex(0x07221C))
+                        }
+                    }
+                    .frame(width: compact ? 18 : 26, height: compact ? 18 : 26)
+                    .overlay(Circle().stroke(day.isToday ? vq.activeBorder : .clear, lineWidth: 1.5))
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(day.date.formatted(.dateTime.weekday(.wide))): \(day.counts ? "with the Qur’an" : "not yet")")
+            }
+        }
+    }
+}
+
+// MARK: - End of the day's reading
+
+/// Shown once when the day's Reading Plan blocks are all done.
+struct VQDayCompleteSheet: View {
+    let verses: [AyahNumber]
+
+    @ObservedObject private var days = VQQuranDays.shared
+    @EnvironmentObject private var settings: VQSettings
+    @Environment(\.vq) private var vq
+    @Environment(\.dismiss) private var dismiss
+    @State private var closing: VQAyah?
+    @State private var ayahs: [VQAyah] = []
+
+    /// Closing ayahs, rotated by day: 29:69, 13:28, 94:5–6 (5), 2:152.
+    private static let closingVerses: [(Int, Int)] = [(29, 69), (13, 28), (94, 5), (2, 152)]
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    VStack(spacing: 10) {
+                        Image(systemName: "book.pages.fill").font(.system(size: 40)).foregroundStyle(vqGold).padding(.top, 6)
+                        Text("Alhamdulillah").font(.largeTitle.weight(.bold)).foregroundStyle(vq.textPrimary)
+                        Text(days.daysThisMonth == 1 ? "Your first day with the Qur’an this month" : "\(days.daysThisMonth) days with the Qur’an this month")
+                            .font(.headline).foregroundStyle(vq.textSecondary).multilineTextAlignment(.center)
+                        VQWeekDots().padding(.top, 4)
+                        Text(VQQuranDays.consistencyHadith).font(.caption).foregroundStyle(vq.textSecondary)
+                            .multilineTextAlignment(.center).padding(.top, 4)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .listRowBackground(Color.clear)
+
+                if let closing {
+                    Section {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(closing.arabic).font(.title3).frame(maxWidth: .infinity, alignment: .trailing)
+                                .environment(\.layoutDirection, .rightToLeft).foregroundStyle(vq.textPrimary)
+                            if let translation = closing.translation {
+                                Text(translation).font(.subheadline).foregroundStyle(vq.textSecondary)
+                            }
+                            Text(closing.number.vqReference).font(.caption.weight(.semibold)).foregroundStyle(vqGold)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                    .listRowBackground(vq.card)
+                }
+
+                if !ayahs.isEmpty {
+                    Section {
+                        ForEach(ayahs) { ayah in
+                            Button { share(ayah) } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(ayah.arabic).font(.body).lineLimit(2)
+                                        .frame(maxWidth: .infinity, alignment: .trailing).foregroundStyle(vq.textPrimary)
+                                    if let translation = ayah.translation {
+                                        Text(translation).font(.caption).lineLimit(2).foregroundStyle(vq.textSecondary)
+                                    }
+                                    Text(ayah.number.vqReference).font(.caption2.weight(.semibold)).foregroundStyle(vq.textSecondary)
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Which ayah stayed with you?")
+                    } footer: {
+                        Text("Tap it to share as a video. “Whoever guides to good gets a reward like the one who does it” · Muslim 1893")
+                    }
+                    .listRowBackground(vq.card)
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(vq.background)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+        .task { await load() }
+        .presentationDetents([.large])
+    }
+
+    private func load() async {
+        let repository = VQQuranRepository.shared
+        let dayIndex = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 0
+        let (sura, ayah) = Self.closingVerses[dayIndex % Self.closingVerses.count]
+        if let verse = repository.verse(sura: sura, ayah: ayah) {
+            closing = try? await repository.ayahs([verse], translationId: settings.activeTranslationId).first
+        }
+        ayahs = (try? await repository.ayahs(Array(verses.prefix(300)), translationId: settings.activeTranslationId)) ?? []
+    }
+
+    private func share(_ ayah: VQAyah) {
+        dismiss()
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450)) // let the sheet close before the studio opens
+            VQShare.present(verses: [ayah.number], asVideo: true)
+        }
+    }
+}

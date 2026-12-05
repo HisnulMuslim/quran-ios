@@ -182,6 +182,7 @@ final class VQNightRecitation: ObservableObject {
         guard let nightKey else { return }
         completedNightKey = nightKey
         defaults.set(nightKey, forKey: "vq.night.completed")
+        VQQuranDays.shared.markToday()
         scheduleReminders() // no reminder for a night already recited
     }
 

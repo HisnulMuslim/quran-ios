@@ -15,6 +15,7 @@ struct VQQuranHomeView: View {
     @StateObject private var catalog = VQTranslationCatalog.shared
     @ObservedObject private var khatmah = VQKhatmahStore.shared
     @ObservedObject private var night = VQNightRecitation.shared
+    @ObservedObject private var friday = VQFriday.shared
     @ObservedObject private var saved = VQSavedStore.shared
     @State private var clock = Date()
     @Environment(\.vq) private var vq
@@ -39,6 +40,16 @@ struct VQQuranHomeView: View {
         return abs(page - plan.currentPage) > 1 ? page : nil
     }
 
+    private var fridayKey: String? { friday.visibleFridayKey(now: clock) }
+
+    private func fridaySection(_ key: String) -> some View {
+        Section {
+            VQFridayCard(fridayKey: key)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+        }
+    }
+
     private func nightSection(_ key: String) -> some View {
         Section {
             VQNightRecitationCard(nightKey: key)
@@ -57,6 +68,7 @@ struct VQQuranHomeView: View {
                 } else {
                     // Before Sleep is time-bound, so while it is pending it comes first.
                     if let nightKey, !night.isDone(nightKey: nightKey) { nightSection(nightKey) }
+                    if let fridayKey, !friday.isDone(fridayKey) { fridaySection(fridayKey) }
                     if khatmah.activePlan != nil {
                         Section {
                             VQKhatmahHomeCard()
@@ -107,6 +119,7 @@ struct VQQuranHomeView: View {
                     }
                     // Done tonight: a single line below the reading cards.
                     if let nightKey, night.isDone(nightKey: nightKey) { nightSection(nightKey) }
+                    if let fridayKey, friday.isDone(fridayKey) { fridaySection(fridayKey) }
                     if let entry = feed.todaysVerse {
                         Section {
                             VQDailyVerseCard(entry: entry, label: feed.todaysLabel)
