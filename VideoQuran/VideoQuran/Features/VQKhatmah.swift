@@ -763,6 +763,8 @@ final class VQKhatmahStore: ObservableObject {
                     content.title = block.prayer.map { "After \($0.title) · \(block.pagesLabel)" } ?? "Daily Reading Block · \(block.pagesLabel)"
                     content.body = "\(block.surahSpan) · Juz' \(day.currentJuz) · Page \(block.resumePage) of 604"
                     if dayOffset == 0, let milestone = VQMilestones.line(for: day) { content.body += "\n\(milestone)" }
+                    let showHasanat = UserDefaults.standard.object(forKey: VQHasanat.showKey) as? Bool ?? true
+                    content.body += "\n" + VQMotivation.reminderLine(for: block, day: day, showHasanat: showHasanat)
                     content.sound = .default
                     content.userInfo = ["vqPage": block.resumePage]
                     let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)

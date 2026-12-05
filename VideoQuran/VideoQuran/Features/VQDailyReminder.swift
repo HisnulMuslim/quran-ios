@@ -168,6 +168,11 @@ final class VQNotificationHandler: NSObject, UNUserNotificationCenterDelegate {
                 router.sheet = .khatmah
                 return
             }
+            if id.hasPrefix(VQFriday.reminderPrefix) {
+                router.tab = .quran
+                if id.hasPrefix(VQFriday.reminderPrefix + "kahf.") { VQFriday.shared.start(router: router) }
+                return
+            }
             if id.hasPrefix(VQNightRecitation.reminderPrefix) {
                 VQNightRecitation.shared.start(router: router)
                 return

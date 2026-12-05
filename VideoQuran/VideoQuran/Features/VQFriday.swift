@@ -29,14 +29,28 @@ final class VQFriday: ObservableObject {
     @Published private(set) var reminderEnabled: Bool {
         didSet { defaults.set(reminderEnabled, forKey: "vq.friday.reminder"); scheduleReminders() }
     }
+    @Published private(set) var duaReminderEnabled: Bool {
+        didSet { defaults.set(duaReminderEnabled, forKey: "vq.friday.duaReminder"); scheduleReminders() }
+    }
+    /// Recite Al-Kahf in five parts across the day (one after each Salah) instead of at once.
+    @Published var inParts: Bool {
+        didSet { defaults.set(inParts, forKey: "vq.friday.inParts") }
+    }
     @Published private(set) var completedFridayKey: String?
     @Published private(set) var hiddenFridayKey: String?
+    /// "2026-12-11:2": parts recited on that Friday.
+    @Published private var partsRecord: String
+
+    static let partCount = 5
 
     private init() {
         isEnabled = defaults.object(forKey: "vq.friday.enabled") as? Bool ?? true
         reminderEnabled = defaults.bool(forKey: "vq.friday.reminder")
+        duaReminderEnabled = defaults.bool(forKey: "vq.friday.duaReminder")
+        inParts = defaults.bool(forKey: "vq.friday.inParts")
         completedFridayKey = defaults.string(forKey: "vq.friday.completed")
         hiddenFridayKey = defaults.string(forKey: "vq.friday.hidden")
+        partsRecord = defaults.string(forKey: "vq.friday.parts") ?? ""
     }
 
     // MARK: Window
@@ -104,13 +118,71 @@ final class VQFriday: ObservableObject {
     }
 
     func start(router: VQRouter) {
+        let key = currentFridayKey()
+        if inParts, let key, !isDone(key) {
+            startPart(partsDone(key), key: key, router: router)
+            return
+        }
         let verses = verses
         guard let first = verses.first else { return }
-        let key = currentFridayKey()
         router.openVideoMode(VQVideoModeRequest(start: first, range: verses, onReachEnd: { [weak self] in
-            self?.markCompleted(key)
-            VQCommunity.shared.recordKahfComplete()
-            VQRouter.shared.showToast("Al-Kahf complete this Friday · MashaAllah")
+            self?.completeSurah(key)
+        }))
+    }
+
+    private func completeSurah(_ key: String?) {
+        markCompleted(key)
+        VQCommunity.shared.recordKahfComplete()
+        VQRouter.shared.showToast("Al-Kahf complete this Friday · MashaAllah")
+    }
+
+    // MARK: Parts
+
+    func partsDone(_ key: String) -> Int {
+        let pieces = partsRecord.split(separator: ":")
+        guard pieces.count == 2, pieces[0] == key, let count = Int(pieces[1]) else { return 0 }
+        return min(count, Self.partCount)
+    }
+
+    /// Five runs of ayahs with about the same number of letters (equal ayah counts before the
+    /// letter counts load).
+    var parts: [[AyahNumber]] {
+        let verses = verses
+        guard verses.count >= Self.partCount else { return [verses] }
+        let weights = verses.map { VQHasanat.shared.letters($0) ?? 1 }
+        let total = weights.reduce(0, +)
+        var result: [[AyahNumber]] = []
+        var current: [AyahNumber] = []
+        var running = 0
+        for (index, verse) in verses.enumerated() {
+            current.append(verse)
+            running += weights[index]
+            let target = total * (result.count + 1) / Self.partCount
+            let remainingVerses = verses.count - index - 1
+            let remainingParts = Self.partCount - result.count - 1
+            if result.count < Self.partCount - 1, running >= target || remainingVerses == remainingParts {
+                result.append(current)
+                current = []
+            }
+        }
+        if !current.isEmpty { result.append(current) }
+        return result
+    }
+
+    private func startPart(_ index: Int, key: String, router: VQRouter) {
+        let parts = parts
+        guard parts.indices.contains(index), let first = parts[index].first else { return }
+        router.openVideoMode(VQVideoModeRequest(start: first, range: parts[index], onReachEnd: { [weak self] in
+            guard let self else { return }
+            let done = max(self.partsDone(key), index + 1)
+            self.partsRecord = "\(key):\(done)"
+            self.defaults.set(self.partsRecord, forKey: "vq.friday.parts")
+            if done >= parts.count {
+                self.completeSurah(key)
+            } else {
+                VQQuranDays.shared.markToday()
+                VQRouter.shared.showToast("Part \(done) of \(parts.count) recited · MashaAllah")
+            }
         }))
     }
 
@@ -128,8 +200,20 @@ final class VQFriday: ObservableObject {
         return nil
     }
 
-    /// One notification on each of the next four Fridays, after Fajr's Iqamah; skips a Friday
-    /// already recited or hidden.
+    func setDuaReminderEnabled(_ enabled: Bool) async -> String? {
+        guard enabled else {
+            duaReminderEnabled = false
+            return nil
+        }
+        guard await VQDailyReminder.requestAuthorization() else {
+            return "Allow notifications for Video Quran in Settings to get the du’a hour reminder"
+        }
+        duaReminderEnabled = true
+        return nil
+    }
+
+    /// Al-Kahf: one notification on each of the next four Fridays, after Fajr's Iqamah, skipping a
+    /// Friday already recited or hidden. Du'a hour: an hour before Maghrib on the same Fridays.
     func scheduleReminders(now: Date = Date()) {
         let enabled = isEnabled && reminderEnabled
         let skipped = Set([completedFridayKey, hiddenFridayKey].compactMap { $0 })
@@ -150,6 +234,19 @@ final class VQFriday: ObservableObject {
                 if let fire = calendar.date(from: parts), fire > now { fridays.append((key, parts)) }
             }
         }
+        var duaHours: [(key: String, fire: DateComponents)] = []
+        if duaReminderEnabled {
+            for offset in 0 ..< 35 where duaHours.count < 4 {
+                guard let date = calendar.date(byAdding: .day, value: offset, to: calendar.startOfDay(for: now)),
+                      calendar.component(.weekday, from: date) == 6 else { continue }
+                let maghrib = prayer.schedule(for: date).maghrib
+                let minutes = (maghrib > 0 ? maghrib : 18 * 60) - 60
+                var parts = calendar.dateComponents([.year, .month, .day], from: date)
+                parts.hour = minutes / 60
+                parts.minute = minutes % 60
+                if let fire = calendar.date(from: parts), fire > now { duaHours.append((VQKhatmahEngine.dateKey(date), parts)) }
+            }
+        }
         Task {
             let center = UNUserNotificationCenter.current()
             let pending = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(Self.reminderPrefix) }
@@ -159,9 +256,16 @@ final class VQFriday: ObservableObject {
                 content.title = "Jumu’ah Mubarak · Surah Al-Kahf"
                 content.body = "A light between the two Fridays. Recite along in Video Quran."
                 content.sound = .default
-                content.userInfo = ["vqFridayKahf": true]
                 let trigger = UNCalendarNotificationTrigger(dateMatching: friday.fire, repeats: false)
-                try? await center.add(UNNotificationRequest(identifier: Self.reminderPrefix + friday.key, content: content, trigger: trigger))
+                try? await center.add(UNNotificationRequest(identifier: Self.reminderPrefix + "kahf." + friday.key, content: content, trigger: trigger))
+            }
+            for friday in duaHours {
+                let content = UNMutableNotificationContent()
+                content.title = "The hour of du’a"
+                content.body = "The last hour before Maghrib on Friday is a time when du’a is answered · Abu Dawud 1048"
+                content.sound = .default
+                let trigger = UNCalendarNotificationTrigger(dateMatching: friday.fire, repeats: false)
+                try? await center.add(UNNotificationRequest(identifier: Self.reminderPrefix + "dua." + friday.key, content: content, trigger: trigger))
             }
         }
     }
@@ -203,8 +307,9 @@ struct VQFridayCard: View {
                     Text(store.isDuaHour() ? VQFriday.duaHourLine : VQFriday.salawatLine)
                         .font(.caption.weight(.medium)).foregroundStyle(gold).fixedSize(horizontal: false, vertical: true)
                     VQCommunityLine(kahf: true)
+                    if store.inParts { partsProgress }
                     HStack {
-                        Text("110 ayahs · ~25 min").font(.caption.weight(.medium)).foregroundStyle(vq.textSecondary)
+                        Text(store.inParts ? partLabel : "110 ayahs · ~25 min").font(.caption.weight(.medium)).foregroundStyle(vq.textSecondary)
                         Spacer()
                         Button { router.openReader(sura: VQFriday.kahf) } label: {
                             Label("Read", systemImage: "book").font(.system(size: 13, weight: .semibold))
@@ -212,7 +317,7 @@ struct VQFridayCard: View {
                         .buttonStyle(.plain).foregroundStyle(vq.textPrimary)
                         .padding(.trailing, 6)
                         Button { store.start(router: router) } label: {
-                            Label("Recite along", systemImage: "play.fill")
+                            Label(store.inParts ? "Recite part \(nextPart + 1)" : "Recite along", systemImage: "play.fill")
                                 .font(.system(size: 13, weight: .bold))
                                 .padding(.horizontal, 14).padding(.vertical, 9)
                                 .foregroundStyle(vq.onAccentFill)
@@ -228,8 +333,31 @@ struct VQFridayCard: View {
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(vqGold.opacity(0.35), lineWidth: 0.8))
     }
 
+    private var nextPart: Int { store.partsDone(fridayKey) }
+
+    private var partLabel: String {
+        let parts = store.parts
+        guard parts.indices.contains(nextPart), let first = parts[nextPart].first, let last = parts[nextPart].last else { return "" }
+        return "18:\(first.ayah)–\(last.ayah) · ~5 min"
+    }
+
+    /// Five segments, one per part; "One part after each Salah".
+    private var partsProgress: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 4) {
+                ForEach(0 ..< VQFriday.partCount, id: \.self) { index in
+                    Capsule().fill(index < nextPart ? vqGold : vq.pillBg).frame(height: 5)
+                }
+            }
+            Text("Part \(nextPart + 1) of \(VQFriday.partCount) · one part after each Salah")
+                .font(.caption2.weight(.semibold)).foregroundStyle(vq.textSecondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     private var optionsMenu: some View {
         Menu {
+            Toggle(isOn: $store.inParts) { Label("Recite in 5 Parts Across the Day", systemImage: "square.split.1x2") }
             Button {
                 Task {
                     if let message = await store.setReminderEnabled(!store.reminderEnabled) { router.showToast(message) }
@@ -238,6 +366,15 @@ struct VQFridayCard: View {
             } label: {
                 Label(store.reminderEnabled ? "Turn Off Friday Reminder" : "Remind Me Every Friday",
                       systemImage: store.reminderEnabled ? "bell.slash" : "bell")
+            }
+            Button {
+                Task {
+                    if let message = await store.setDuaReminderEnabled(!store.duaReminderEnabled) { router.showToast(message) }
+                    else { router.showToast(store.duaReminderEnabled ? "Du’a hour reminder on · an hour before Maghrib" : "Du’a hour reminder off") }
+                }
+            } label: {
+                Label(store.duaReminderEnabled ? "Turn Off Du’a Hour Reminder" : "Remind Me of the Du’a Hour",
+                      systemImage: store.duaReminderEnabled ? "bell.slash" : "hands.sparkles")
             }
             Button {
                 store.hideThisFriday()

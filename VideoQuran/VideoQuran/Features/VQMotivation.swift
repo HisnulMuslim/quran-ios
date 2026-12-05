@@ -32,49 +32,30 @@ final class VQHasanat: ObservableObject {
 
     private var counts: [AyahNumber: Int] = [:]
     private var loading = false
-    private let cacheURL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("letter_counts_v1.json")
 
     private init() {}
 
-    /// Counts every ayah once (about 6,236 short strings) and caches the result.
+    /// Loads the bundled letter counts (VideoQuran/scripts/generate_letter_counts.py, from the same
+    /// Uthmani text the app shows), one per ayah in mushaf order.
     func load() {
         guard !isReady, !loading else { return }
         loading = true
         let verses = VQQuranRepository.shared.quran.verses
-        let url = cacheURL
         Task {
-            let cached: [Int]? = await Task.detached {
-                guard let data = try? Data(contentsOf: url) else { return nil }
-                return try? JSONDecoder().decode([Int].self, from: data)
+            let values: [Int] = await Task.detached {
+                guard let url = Bundle.main.url(forResource: "letter_counts", withExtension: "json"),
+                      let data = try? Data(contentsOf: url) else { return [] }
+                return (try? JSONDecoder().decode([Int].self, from: data)) ?? []
             }.value
-            var values = cached ?? []
-            if values.count != verses.count {
-                let ayahs = (try? await VQQuranRepository.shared.ayahs(verses, translationId: nil)) ?? []
-                let texts = ayahs.map(\.arabic)
-                values = await Task.detached { texts.map(Self.letters(in:)) }.value
-                if values.count == verses.count, values.allSatisfy({ $0 > 0 }) {
-                    let data = try? JSONEncoder().encode(values)
-                    try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try? data?.write(to: url, options: .atomic)
-                }
-            }
             loading = false
             guard values.count == verses.count else { return }
             counts = Dictionary(uniqueKeysWithValues: zip(verses, values))
             isReady = true
         }
-    }
-
-    /// Arabic letters as written: hamza through yeh and alif wasla. Vowel marks, shadda, sukun, the
-    /// dagger alif, tatweel and the small Quranic signs are not letters.
-    nonisolated static func letters(in text: String) -> Int {
-        text.unicodeScalars.reduce(0) { total, scalar in
-            switch scalar.value {
-            case 0x0621 ... 0x063A, 0x0641 ... 0x064A, 0x0671, 0x06C1, 0x06CC: total + 1
-            default: total
-            }
-        }
+        // The first version counted on device and cached the result here.
+        let old = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("letter_counts_v1.json")
+        try? FileManager.default.removeItem(at: old)
     }
 
     func letters(_ verse: AyahNumber) -> Int? { counts[verse] }
@@ -149,6 +130,42 @@ enum VQMilestones {
     }
 }
 
+// MARK: - Virtues
+
+/// An authentic virtue of a surah or ayah, shown when it falls in the pages being read.
+struct VQVirtue {
+    let sura: Int
+    /// Nil: anywhere in the surah.
+    let ayahs: ClosedRange<Int>?
+    let line: String
+
+    /// Specific ayahs first, so Ayat al-Kursi wins over Al-Baqarah on the same page.
+    static let all: [VQVirtue] = [
+        VQVirtue(sura: 2, ayahs: 255 ... 255, line: "Ayat al-Kursi is in these pages: the greatest ayah in the Book of Allah · Muslim 810"),
+        VQVirtue(sura: 2, ayahs: 285 ... 286, line: "The last two ayahs of Al-Baqarah: whoever recites them at night, they suffice him · Bukhari 5009"),
+        VQVirtue(sura: 18, ayahs: 1 ... 10, line: "The first ten ayahs of Al-Kahf: whoever memorises them is protected from the Dajjal · Muslim 809"),
+        VQVirtue(sura: 1, ayahs: nil, line: "Al-Fatihah: the greatest surah in the Qur’an · Bukhari 4474"),
+        VQVirtue(sura: 67, ayahs: nil, line: "Al-Mulk: a surah of thirty ayahs that interceded for a man until he was forgiven · Tirmidhi 2891"),
+        VQVirtue(sura: 112, ayahs: nil, line: "Al-Ikhlas is equal to a third of the Qur’an · Bukhari 5013"),
+        VQVirtue(sura: 113, ayahs: nil, line: "Al-Falaq and An-Nas: ayahs the like of which have never been seen · Muslim 814"),
+        VQVirtue(sura: 114, ayahs: nil, line: "Al-Falaq and An-Nas: ayahs the like of which have never been seen · Muslim 814"),
+        VQVirtue(sura: 2, ayahs: nil, line: "Shaytan flees from the house in which Surah Al-Baqarah is recited · Muslim 780"),
+        VQVirtue(sura: 3, ayahs: nil, line: "Al-Baqarah and Al ‘Imran come on the Day of Resurrection like two clouds shading their companions · Muslim 804"),
+    ]
+
+    func contains(_ verse: AyahNumber) -> Bool {
+        verse.sura.suraNumber == sura && (ayahs?.contains(verse.ayah) ?? true)
+    }
+
+    /// The first virtue found in these pages.
+    @MainActor
+    static func first(in pages: ClosedRange<Int>) -> VQVirtue? {
+        let repository = VQQuranRepository.shared
+        let verses = pages.flatMap { repository.page($0)?.verses ?? [] }
+        return all.first { virtue in verses.contains(where: virtue.contains) }
+    }
+}
+
 // MARK: - Plan math
 
 @MainActor
@@ -185,6 +202,7 @@ enum VQMotivation {
     static func lines(for day: VQKhatmahDay, showHasanat: Bool) -> [String] {
         var result = [paceLine(pace: day.plan.pace, style: day.plan.style, pagesPerDay: day.effectivePagesPerDay, finishLabel: day.tentativeFinishLabel)]
         if let block = day.nextPending {
+            if let virtue = VQVirtue.first(in: block.resumePage ... block.endPage) { result.append(virtue.line) }
             let pages = block.endPage - block.resumePage + 1
             let minutes = max(1, pages * 2)
             result.append("This block is about \(minutes) minute\(minutes == 1 ? "" : "s") with the Qur’an")
@@ -194,6 +212,16 @@ enum VQMotivation {
         }
         result.append(consistencyHadith)
         return result
+    }
+
+    /// One extra line for a plan reminder: a virtue in its pages, else the hasanat estimate, else the plan math.
+    static func reminderLine(for block: VQKhatmahBlock, day: VQKhatmahDay, showHasanat: Bool) -> String {
+        let pages = block.resumePage ... max(block.resumePage, block.endPage)
+        if let virtue = VQVirtue.first(in: pages) { return virtue.line }
+        if showHasanat, let hasanat = VQHasanat.shared.hasanat(pages: pages) {
+            return "≈ \(VQHasanat.format(hasanat)) hasanat in these pages · \(VQHasanat.hadithReference)"
+        }
+        return paceLine(pace: day.plan.pace, style: day.plan.style, pagesPerDay: day.effectivePagesPerDay, finishLabel: day.tentativeFinishLabel)
     }
 
     /// One line, changing every hour so the card stays fresh without flickering.

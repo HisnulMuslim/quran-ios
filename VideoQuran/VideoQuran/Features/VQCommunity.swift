@@ -71,7 +71,7 @@ final class VQCommunity: ObservableObject {
 
     var kahfLine: String? {
         guard let count = stats?.kahfToday, count >= Self.minKahfToday else { return nil }
-        return "\(VQHasanat.format(count)) completed Al-Kahf today"
+        return "\(VQHasanat.format(count)) read Al-Kahf today"
     }
 
     // MARK: Presence

@@ -78,10 +78,13 @@ final class VQDailyVerseFeed: ObservableObject {
     /// Today's verse: pinned > Friday schedule > deterministic day-of-year pick.
     var todaysVerse: VQVerseEntry? { verse(for: Date()) }
 
+    /// The Jumu'ah card (VQFriday) takes over Friday's Al-Kahf reminder while it is on.
+    private var fridayCardOn: Bool { UserDefaults.standard.object(forKey: "vq.friday.enabled") as? Bool ?? true }
+
     func verse(for date: Date) -> VQVerseEntry? {
         if let pinned = feed.pinned { return pinned }
         let calendar = Calendar.current
-        if calendar.component(.weekday, from: date) == 6, let friday = feed.schedule?["friday"] {
+        if !fridayCardOn, calendar.component(.weekday, from: date) == 6, let friday = feed.schedule?["friday"] {
             return friday
         }
         guard let verses = feed.verses, !verses.isEmpty else { return feed.preview?.first }
@@ -92,7 +95,7 @@ final class VQDailyVerseFeed: ObservableObject {
     /// Card label, matching Android's reels_friday_reminder / featured_verse / daily_verse.
     var todaysLabel: String {
         if feed.pinned != nil { return "FEATURED" }
-        if Calendar.current.component(.weekday, from: Date()) == 6, feed.schedule?["friday"] != nil {
+        if !fridayCardOn, Calendar.current.component(.weekday, from: Date()) == 6, feed.schedule?["friday"] != nil {
             return "FRIDAY REMINDER"
         }
         return "DAILY VERSE"
