@@ -322,3 +322,40 @@ struct VQJournalSheet: View {
         .frame(maxWidth: .infinity)
     }
 }
+
+// MARK: - Home row
+
+/// The quick way into My Qur'an Journey from Home: days this month and surahs so far, with this
+/// week's dots when no Reading Plan card is already showing them.
+struct VQJourneyHomeRow: View {
+    var showWeek: Bool
+    @ObservedObject private var days = VQQuranDays.shared
+    @ObservedObject private var journal = RecitationMilestoneTracker.shared
+    @Environment(\.vq) private var vq
+
+    private var subtitle: String {
+        let count = days.daysThisMonth
+        let surahs = days.surahsEver.count
+        if count == 0, surahs == 0 { return "Your journey starts with a single ayah" }
+        let daysText = "\(count) day\(count == 1 ? "" : "s") this month"
+        return surahs > 0 ? "\(daysText) · \(surahs) of 114 surahs" : daysText
+    }
+
+    var body: some View {
+        let _ = journal.journalDailySeconds.count // a minute of Journal time adds today
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                Image(systemName: "map.fill").foregroundStyle(vq.isDark ? vqGold : hex(0x8A6A1F))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("My Qur’an Journey").font(.subheadline.weight(.semibold)).foregroundStyle(vq.textPrimary)
+                    Text(subtitle).font(.caption).foregroundStyle(vq.textSecondary).lineLimit(2)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                    .foregroundStyle(vq.textSecondary).accessibilityHidden(true)
+            }
+            if showWeek { VQWeekDots(compact: true) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}

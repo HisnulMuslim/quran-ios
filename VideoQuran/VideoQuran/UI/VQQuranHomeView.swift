@@ -103,6 +103,12 @@ struct VQQuranHomeView: View {
                         }
                         .listRowBackground(vq.card)
                     }
+                    Section {
+                        Button { router.sheet = .journal } label: {
+                            VQJourneyHomeRow(showWeek: khatmah.activePlan == nil)
+                        }
+                        .listRowBackground(vq.card)
+                    }
                     if !saved.items.isEmpty {
                         Section {
                             Button { router.sheet = .saved } label: {
