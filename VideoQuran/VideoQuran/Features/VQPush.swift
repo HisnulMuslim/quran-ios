@@ -21,16 +21,38 @@
 //
 
 import UIKit
+import VLogging
 
 @MainActor
 enum VQPush {
-    /// True when the notification is a push with a `target` (handled here).
+    /// True for a Firebase push (with or without a `target`): handled here.
     static func isPush(_ userInfo: [AnyHashable: Any]) -> Bool {
-        string(userInfo, "target") != nil
+        string(userInfo, "target") != nil || userInfo["gcm.message_id"] != nil
+    }
+
+    /// A tap can launch the app: routing before the window is up gets dropped (a sheet set then
+    /// never shows), so wait until the app is active with a window, then a beat for SwiftUI.
+    static func routeWhenReady(_ userInfo: [AnyHashable: Any], fallbackTitle: String, fallbackBody: String, attempt: Int = 0) {
+        let ready = UIApplication.shared.applicationState == .active && VQShare.topViewController()?.view.window != nil
+        guard ready || attempt >= 20 else {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(250))
+                routeWhenReady(userInfo, fallbackTitle: fallbackTitle, fallbackBody: fallbackBody, attempt: attempt + 1)
+            }
+            return
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(attempt == 0 ? 0 : 400))
+            route(userInfo, fallbackTitle: fallbackTitle, fallbackBody: fallbackBody)
+        }
     }
 
     static func route(_ userInfo: [AnyHashable: Any], fallbackTitle: String, fallbackBody: String) {
-        guard let target = string(userInfo, "target")?.lowercased() else { return }
+        logger.info("Push tapped: \(userInfo.filter { !($0.key as? String ?? "").hasPrefix("google.") && !($0.key as? String ?? "").hasPrefix("gcm.") })")
+        guard let target = string(userInfo, "target")?.lowercased() else {
+            logger.info("Push has no `target` custom data: app opens where it was")
+            return
+        }
         VQFirebase.logEvent("notification_opened", ["action": "push_\(target)"])
         let router = VQRouter.shared
         switch target {

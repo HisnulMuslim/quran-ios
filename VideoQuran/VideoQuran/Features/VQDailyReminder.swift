@@ -152,24 +152,39 @@ final class VQDailyReminder: ObservableObject {
 final class VQNotificationHandler: NSObject, UNUserNotificationCenterDelegate {
     static let shared = VQNotificationHandler()
 
+    // Completion-handler forms, not `async`: the async forms hand UIKit its completion off the main
+    // thread, and UIKit aborts on a tap (UIApplication _performBlockAfterCATransactionCommitSynchronizes).
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        [.banner, .sound, .list]
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound, .list])
     }
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { Self.handleTap(response) }
+            completionHandler()
+        }
+    }
+
+    @MainActor
+    private static func handleTap(_ response: UNNotificationResponse) {
         let id = response.notification.request.identifier
         let info = response.notification.request.content.userInfo
         let action = response.actionIdentifier
         let content = response.notification.request.content
-        await MainActor.run {
+        do {
             let router = VQRouter.shared
             if AyahVideoExportCoordinator.shared.handle(response) { return }
             if VQPush.isPush(info) {
                 VQFirebase.shared.didOpen(info)
-                VQPush.route(info, fallbackTitle: content.title, fallbackBody: content.body)
+                VQPush.routeWhenReady(info, fallbackTitle: content.title, fallbackBody: content.body)
                 return
             }
             VQFirebase.logEvent("notification_opened", ["action": id.components(separatedBy: ".").prefix(2).joined(separator: ".")])
