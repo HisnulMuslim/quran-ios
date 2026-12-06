@@ -89,7 +89,7 @@ struct VQSettingsSheet: View {
             if night.isEnabled {
                 Button {
                     dismiss()
-                    VQRouter.shared.sheet = .nightCustomize
+                    VQRouter.shared.openRecitations(.settings(.beforeSleep))
                 } label: {
                     Label("Before Sleep Schedule & Reminder", systemImage: "clock").foregroundStyle(vq.textPrimary)
                 }
@@ -104,7 +104,7 @@ struct VQSettingsSheet: View {
             if protection.isEnabled {
                 Button {
                     dismiss()
-                    VQRouter.shared.sheet = .protectionCustomize
+                    VQRouter.shared.openRecitations(.settings(.protection))
                 } label: {
                     Label("Morning & Evening Recitations & Reminder", systemImage: "clock").foregroundStyle(vq.textPrimary)
                 }

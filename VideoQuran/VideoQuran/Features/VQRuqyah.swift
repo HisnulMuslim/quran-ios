@@ -4,7 +4,8 @@
 //
 //  Ruqyah (Android ReelsRuqyah): an on-demand routine on the recitation engine. The user picks the
 //  ayat, recites each an odd number of times, and chooses what follows each recitation: blow and
-//  wipe, a pause, or nothing. No Today card and no window: it is played from the Recitations card.
+//  wipe (or blow into water), a pause, or nothing. No window: it is played from Recitations, and from
+//  the Recitations card on Today when "Show in Recitations card" is on.
 //
 
 import QuranKit
@@ -77,17 +78,22 @@ enum VQRuqyahPause: String, Codable, CaseIterable, Identifiable {
     case blow, breather, none
     var id: String { rawValue }
 
-    var title: String {
+    var title: String { title(overWater: false) }
+
+    /// "Blow & wipe" over yourself; just "Blow" when the ruqyah is recited over water.
+    func title(overWater: Bool) -> String {
         switch self {
-        case .blow: "Blow & wipe"
+        case .blow: overWater ? "Blow" : "Blow & wipe"
         case .breather: "Pause"
         case .none: "None"
         }
     }
 
-    var recitationPause: VQRecitationPause {
+    var recitationPause: VQRecitationPause { recitationPause(blowSeconds: VQRecitationPause.blowSeconds, overWater: false) }
+
+    func recitationPause(blowSeconds: Int, overWater: Bool) -> VQRecitationPause {
         switch self {
-        case .blow: .blow(seconds: VQRecitationPause.blowSeconds)
+        case .blow: overWater ? .blowWater(seconds: blowSeconds) : .blow(seconds: blowSeconds)
         case .breather: .breather(seconds: 5)
         case .none: .none
         }
@@ -104,8 +110,8 @@ struct VQRuqyahEntry: Codable, Equatable, Identifiable {
     var ayat: VQRuqyahAyat? { VQRuqyahAyat(rawValue: key) }
 
     /// "×3 · Blow & wipe after each".
-    var summary: String {
-        let after = pause == .none ? "straight through" : "\(pause.title.lowercased()) after each"
+    func summary(overWater: Bool) -> String {
+        let after = pause == .none ? "straight through" : "\(pause.title(overWater: overWater).lowercased()) after each"
         return "×\(repeats) · \(after)"
     }
 }
@@ -115,16 +121,61 @@ final class VQRuqyah: ObservableObject {
     static let shared = VQRuqyah()
 
     private static let storageKey = "vq.ruqyah.entries"
+    private static let onTodayKey = "vq.ruqyah.onToday"
+    private static let overWaterKey = "vq.ruqyah.overWater"
+    private static let blowSecondsKey = "vq.ruqyah.blowSeconds"
+
+    /// Seconds to choose from for blowing after each recitation (Continue goes on sooner).
+    static let blowSecondsOptions = [5, 8, 10, 15, 20, 30, 45, 60]
+    /// Blowing into water and stirring takes longer than into the hands.
+    static let waterBlowSeconds = 15
 
     /// The chosen ayat in recitation order; never empty.
     @Published private(set) var entries: [VQRuqyahEntry]
 
+    /// On the Today Recitations card (off by default: ruqyah has no time of day).
+    @Published var showOnToday: Bool {
+        didSet { UserDefaults.standard.set(showOnToday, forKey: Self.onTodayKey) }
+    }
+
+    /// Recited over water: "Blow" blows lightly into the water instead of into the hands to wipe.
+    @Published var overWater: Bool {
+        didSet {
+            UserDefaults.standard.set(overWater, forKey: Self.overWaterKey)
+            let seconds = Self.blowSeconds(blowSeconds, switchingFrom: oldValue, to: overWater)
+            if seconds != blowSeconds { blowSeconds = seconds }
+        }
+    }
+
+    /// The countdown after each "Blow".
+    @Published var blowSeconds: Int {
+        didSet { UserDefaults.standard.set(blowSeconds, forKey: Self.blowSecondsKey) }
+    }
+
     private init() {
-        let stored = (UserDefaults.standard.data(forKey: Self.storageKey))
+        let defaults = UserDefaults.standard
+        let stored = (defaults.data(forKey: Self.storageKey))
             .flatMap { try? JSONDecoder().decode([VQRuqyahEntry].self, from: $0) }?
             .filter { $0.ayat != nil } ?? []
         entries = stored.isEmpty ? Self.defaultEntries : stored
+        showOnToday = defaults.bool(forKey: Self.onTodayKey)
+        overWater = defaults.bool(forKey: Self.overWaterKey)
+        let seconds = defaults.integer(forKey: Self.blowSecondsKey)
+        blowSeconds = Self.blowSecondsOptions.contains(seconds) ? seconds : VQRecitationPause.blowSeconds
     }
+
+    /// Follows the default for the new choice (8 s, or 15 over water) unless the user picked their own time.
+    nonisolated static func blowSeconds(_ current: Int, switchingFrom wasWater: Bool, to isWater: Bool) -> Int {
+        guard wasWater != isWater else { return current }
+        let from = wasWater ? waterBlowSeconds : VQRecitationPause.blowSeconds
+        return current == from ? (isWater ? waterBlowSeconds : VQRecitationPause.blowSeconds) : current
+    }
+
+    func recitationPause(_ pause: VQRuqyahPause) -> VQRecitationPause {
+        pause.recitationPause(blowSeconds: blowSeconds, overWater: overWater)
+    }
+
+    func summary(_ entry: VQRuqyahEntry) -> String { entry.summary(overWater: overWater) }
 
     static var defaultEntries: [VQRuqyahEntry] {
         VQRuqyahAyat.defaults.map { VQRuqyahEntry(key: $0.rawValue, repeats: $0 == .quls ? 3 : 1, pause: .blow) }
@@ -176,7 +227,7 @@ final class VQRuqyah: ObservableObject {
     /// About 6 seconds an ayah (at least 25 a range, for long ayat like Al-Kursi), plus the pauses.
     static func minutes(_ entry: VQRuqyahEntry) -> Int {
         guard let ayat = entry.ayat else { return 0 }
-        return VQRecitationEngine.estimateMinutes(segments: ayat.segments, repeats: entry.repeats, pauseSeconds: entry.pause.recitationPause.seconds)
+        return VQRecitationEngine.estimateMinutes(segments: ayat.segments, repeats: entry.repeats, pauseSeconds: shared.recitationPause(entry.pause).seconds)
     }
 
     var totalMinutes: Int { entries.reduce(0) { $0 + Self.minutes($1) } }
@@ -188,7 +239,7 @@ final class VQRuqyah: ObservableObject {
                 guard let ayat = entry.ayat else { return nil }
                 return VQRecitationItem(
                     id: ayat.rawValue, title: ayat.title, reference: ayat.reference, approxMinutes: Self.minutes(entry),
-                    segments: ayat.segments, repeats: entry.repeats, pause: entry.pause.recitationPause, pauseAfterLast: true
+                    segments: ayat.segments, repeats: entry.repeats, pause: recitationPause(entry.pause), pauseAfterLast: true
                 )
             },
             completion: .dua(.healing)
@@ -205,6 +256,8 @@ final class VQRuqyah: ObservableObject {
 // MARK: - Editor
 
 struct VQRuqyahSheet: View {
+    /// Pushed as a page (Recitations) rather than presented as a sheet (Video Mode).
+    var asPage = false
     @ObservedObject private var store = VQRuqyah.shared
     @EnvironmentObject private var router: VQRouter
     @Environment(\.vq) private var vq
@@ -215,7 +268,7 @@ struct VQRuqyahSheet: View {
     private var gold: Color { vq.isDark ? vqGold : hex(0x8A6A1F) }
 
     var body: some View {
-        NavigationStack {
+        VQSheetStack(asPage: asPage) {
             Form {
                 Section {
                     Button {
@@ -229,7 +282,20 @@ struct VQRuqyahSheet: View {
                         }
                     }
                 } footer: {
-                    Text("Recite over yourself or someone who is unwell. After each recitation, blow lightly into your hands and wipe over the body, as the Prophet ﷺ did with the Mu’awwidhat (Bukhari 5016).")
+                    Text(store.overWater
+                         ? "Recite over water for yourself or someone who is unwell. After each recitation, blow lightly into the water; it is then drunk or used to wash."
+                         : "Recite over yourself or someone who is unwell. After each recitation, blow lightly into your hands and wipe over the body, as the Prophet ﷺ did with the Mu’awwidhat (Bukhari 5016).")
+                }
+                .listRowBackground(vq.card)
+
+                VQBlowSettingsSection(overWater: $store.overWater, blowSeconds: $store.blowSeconds)
+
+                Section {
+                    Toggle(isOn: $store.showOnToday) {
+                        Label("Show in Recitations card", systemImage: "rectangle.stack")
+                    }
+                } footer: {
+                    Text("Keeps Ruqyah in the Recitations card on Today, for someone reciting it every day.")
                 }
                 .listRowBackground(vq.card)
 
@@ -241,7 +307,7 @@ struct VQRuqyahSheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(entry.ayat?.title ?? entry.key)
                                     .font(.subheadline.weight(.semibold)).foregroundStyle(vq.textPrimary)
-                                Text("\(entry.summary) · ~\(VQRuqyah.minutes(entry)) min")
+                                Text("\(store.summary(entry)) · ~\(VQRuqyah.minutes(entry)) min")
                                     .font(.caption).foregroundStyle(vq.textSecondary)
                             }
                         }
@@ -291,12 +357,12 @@ struct VQRuqyahSheet: View {
             .navigationTitle("Ruqyah")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: asPage ? .topBarTrailing : .topBarLeading) {
                     Button(editMode.isEditing ? "Done Editing" : "Edit") {
                         withAnimation { editMode = editMode.isEditing ? .inactive : .active }
                     }
                 }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                if !asPage { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             }
             .confirmationDialog("Go back to Al-Fatihah, Ayat al-Kursi, Al-Baqarah 285–286 and the three Quls?", isPresented: $confirmReset, titleVisibility: .visible) {
                 Button("Reset", role: .destructive) { withAnimation { store.reset() } }
@@ -304,6 +370,34 @@ struct VQRuqyahSheet: View {
         }
         .tint(vq.isDark ? hex(0x6FD3B8) : vq.accent)
         .presentationDetents([.large])
+    }
+}
+
+/// Blow over yourself or water, and how long the countdown after each "Blow" lasts. Shared by Ruqyah
+/// and My routines.
+struct VQBlowSettingsSection: View {
+    @Binding var overWater: Bool
+    @Binding var blowSeconds: Int
+    @Environment(\.vq) private var vq
+
+    var body: some View {
+        Section {
+            Picker("Blow over", selection: $overWater) {
+                Text("Yourself").tag(false)
+                Text("Water").tag(true)
+            }
+            .pickerStyle(.segmented)
+            Picker("Time to blow", selection: $blowSeconds) {
+                ForEach(VQRuqyah.blowSecondsOptions, id: \.self) { Text("\($0) seconds").tag($0) }
+            }
+        } header: {
+            Text("After each “Blow”")
+        } footer: {
+            Text(overWater
+                 ? "Blow lightly (nafth: a light breath with a trace of moisture, not spitting) into the water. Many scholars allow reciting over water; it is a practice of the Salaf rather than a stated Sunnah of the Prophet ﷺ. Continue goes on sooner."
+                 : "Blow lightly (nafth: a light breath with a trace of moisture, not spitting) into your hands and wipe. Continue goes on sooner.")
+        }
+        .listRowBackground(vq.card)
     }
 }
 
@@ -334,14 +428,16 @@ private struct VQRuqyahEntryEditor: View {
 
                 Section {
                     Picker("After each", selection: Binding(get: { entry.pause }, set: { store.update(key, pause: $0) })) {
-                        ForEach(VQRuqyahPause.allCases) { Text($0.title).tag($0) }
+                        ForEach(VQRuqyahPause.allCases) { Text($0.title(overWater: store.overWater)).tag($0) }
                     }
                     .pickerStyle(.segmented)
                 } header: {
                     Text("After each recitation")
                 } footer: {
                     switch entry.pause {
-                    case .blow: Text("An \(VQRecitationPause.blowSeconds)-second countdown to blow into your hands and wipe, with Continue to go on sooner.")
+                    case .blow: Text(store.overWater
+                                     ? "Counts down \(store.blowSeconds) seconds to blow into the water, with Continue to go on sooner. Set the time on the Ruqyah page."
+                                     : "Counts down \(store.blowSeconds) seconds to blow into your hands and wipe, with Continue to go on sooner. Set the time on the Ruqyah page.")
                     case .breather: Text("A 5-second pause between recitations.")
                     case .none: Text("Recited straight through.")
                     }

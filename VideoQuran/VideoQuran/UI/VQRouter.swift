@@ -77,6 +77,15 @@ struct VQBlockComplete {
     let nextPage: Int?
 }
 
+/// Recitations, pushed on the Today tab: the full list, or one routine's settings straight away
+/// (cards, Settings, notifications, widgets).
+enum VQRecitationRoute: Hashable {
+    case all
+    case settings(VQRecitationSettings)
+    /// My routines editor for a new routine.
+    case newRoutine
+}
+
 enum VQSheet: Identifiable {
     case settings(VQSettingsTab, readerTitle: Bool)
     case translations
@@ -87,11 +96,6 @@ enum VQSheet: Identifiable {
     case aboutSources
     case khatmah
     case journal
-    case nightCustomize
-    case protectionCustomize
-    case ruqyah
-    /// My routines editor; nil = new routine.
-    case customRoutine(String?)
     case audioManager
     case widgets
     /// The day's Reading Plan is done: "Alhamdulillah" and "Which ayah stayed with you?".
@@ -110,10 +114,6 @@ enum VQSheet: Identifiable {
         case .aboutSources: "aboutSources"
         case .khatmah: "khatmah"
         case .journal: "journal"
-        case .nightCustomize: "nightCustomize"
-        case .protectionCustomize: "protectionCustomize"
-        case .ruqyah: "ruqyah"
-        case .customRoutine(let id): "customRoutine-\(id ?? "new")"
         case .audioManager: "audioManager"
         case .widgets: "widgets"
         case .dayComplete(let verses): "dayComplete-\(verses.first?.description ?? "")"
@@ -150,6 +150,8 @@ final class VQRouter: ObservableObject {
     @Published var quranPath: [VQReaderTarget] = []
     /// The Prayer Times page, pushed on the Today tab (Home row, Settings, widgets).
     @Published var showPrayerTimes = false
+    /// The Recitations page or a routine's settings, pushed on the Today tab.
+    @Published var recitationRoute: VQRecitationRoute?
     @Published var sheet: VQSheet?
     /// The reader turns to this page (Next Block from the completion sheet).
     @Published var readerJumpPage: Int?
@@ -170,6 +172,7 @@ final class VQRouter: ObservableObject {
             if let current = quranPath.last, current.page == target.page, target.highlight == nil { return }
             quranPath = [target]
         } else {
+            recitationRoute = nil
             if let current = homePath.last, current.page == target.page, target.highlight == nil { return }
             homePath = [target]
         }
@@ -193,7 +196,18 @@ final class VQRouter: ObservableObject {
         sheet = nil
         videoMode = nil
         homePath = []
+        recitationRoute = nil
         showPrayerTimes = true
+    }
+
+    /// Recitations as pages of their own on the Today tab, not sheets.
+    func openRecitations(_ route: VQRecitationRoute = .all) {
+        tab = .home
+        sheet = nil
+        videoMode = nil
+        homePath = []
+        showPrayerTimes = false
+        recitationRoute = route
     }
 
     /// Android openEntryInPreview: the For You tab, on `entry` (pinned first if it is not in the feed).

@@ -298,7 +298,7 @@ struct VQNightRecitationCard: View {
                     Image(systemName: "checkmark.circle.fill").font(.footnote).foregroundStyle(hex(0x1C9C7B))
                     Text("Done tonight").font(.subheadline).foregroundStyle(vq.textSecondary)
                     Spacer(minLength: 4)
-                    Button { router.sheet = .nightCustomize } label: {
+                    Button { router.openRecitations(.settings(.beforeSleep)) } label: {
                         Image(systemName: "slider.horizontal.3").font(.footnote).foregroundStyle(vq.textSecondary)
                     }
                     .buttonStyle(.plain)
@@ -314,7 +314,7 @@ struct VQNightRecitationCard: View {
                         Text("BEFORE SLEEP").font(.system(size: 10.5, weight: .bold)).tracking(0.8).foregroundStyle(gold)
                         Spacer()
                         // Settings in plain sight (what to recite, when, the reminder); "⋯" keeps Hide.
-                        Button { router.sheet = .nightCustomize } label: {
+                        Button { router.openRecitations(.settings(.beforeSleep)) } label: {
                             Label("Customize", systemImage: "slider.horizontal.3")
                                 .font(.caption.weight(.semibold)).foregroundStyle(gold)
                         }
@@ -369,6 +369,8 @@ struct VQNightRecitationCard: View {
 // MARK: - Customize sheet
 
 struct VQNightCustomizeSheet: View {
+    /// Pushed as a page (Recitations) rather than presented as a sheet (Video Mode).
+    var asPage = false
     @ObservedObject private var store = VQNightRecitation.shared
     @EnvironmentObject private var router: VQRouter
     @Environment(\.vq) private var vq
@@ -399,14 +401,14 @@ struct VQNightCustomizeSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        VQSheetStack(asPage: asPage) {
             Form {
                 Section {
                     Toggle(isOn: $store.isEnabled) {
                         Label("Show Before Sleep card", systemImage: "moon.stars")
                     }
                 } footer: {
-                    Text("One-tap recite-along on Home, from the time below until Fajr.")
+                    Text("One-tap recite-along on Today from the time below until Fajr, and in the Recitations card.")
                 }
                 .listRowBackground(vq.card)
 
@@ -475,7 +477,9 @@ struct VQNightCustomizeSheet: View {
             .background(vq.background)
             .navigationTitle("Before Sleep")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar {
+                if !asPage { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            }
             .alert("Keep at least one recitation, or turn the card off.", isPresented: $minOneWarning) {
                 Button("OK", role: .cancel) {}
             }

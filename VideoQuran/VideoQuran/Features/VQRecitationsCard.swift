@@ -2,9 +2,9 @@
 //  VQRecitationsCard.swift
 //  VideoQuran
 //
-//  The Recitations card on Today (Android RecitationsHomeCard): every recitation routine in one
-//  place, to play any time (Ruqyah and My routines only live here). Tapping a row opens its settings;
-//  Play starts it.
+//  The Recitations card on Today (Android RecitationsHomeCard): the active routines (Before Sleep and
+//  Morning & Evening while on, and My routines), each with Play; tapping one opens its settings page.
+//  "All recitations" opens the full page (Ruqyah, presets turned off, a new routine).
 //
 
 import SwiftUI
@@ -28,47 +28,30 @@ struct VQRecitationsCard: View {
             }
             .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
 
-            row(
-                icon: "moon.stars.fill", title: "Before Sleep",
-                subtitle: "\(count(night.selected.count)) · ~\(night.totalMinutes) min",
-                settings: { router.sheet = .nightCustomize },
-                play: { night.start(router: router) }
-            )
-            Divider().padding(.leading, 56)
-            row(
-                icon: "sunrise.fill", title: "Morning & Evening",
-                subtitle: "\(protection.selected.map(\.shortTitle).joined(separator: " & ")) · ~\(protection.totalMinutes) min",
-                settings: { router.sheet = .protectionCustomize },
-                play: { protection.start(router: router) }
-            )
-            Divider().padding(.leading, 56)
-            row(
-                icon: "hands.sparkles.fill", title: "Ruqyah",
-                subtitle: "\(count(ruqyah.entries.count)) · ~\(ruqyah.totalMinutes) min · blow & wipe",
-                settings: { router.sheet = .ruqyah },
-                play: { ruqyah.start(router: router) }
-            )
-            ForEach(custom.routines) { routine in
-                Divider().padding(.leading, 56)
+            let active = (VQRecitationEntry.sunnah + VQRecitationEntry.mine).filter(\.isActive)
+            ForEach(Array(active.enumerated()), id: \.element.id) { index, entry in
+                if index > 0 { Divider().padding(.leading, 56) }
                 row(
-                    icon: "list.bullet.rectangle.fill", title: routine.name,
-                    subtitle: "\(count(routine.items.count)) · ~\(routine.minutes) min",
-                    settings: { router.sheet = .customRoutine(routine.id) },
-                    play: { custom.start(routine.id, router: router) }
+                    icon: entry.icon, title: entry.title, subtitle: entry.subtitle,
+                    settings: { router.openRecitations(.settings(entry.settings)) },
+                    play: entry.play
                 )
             }
-            Divider().padding(.leading, 56)
-            Button { router.sheet = .customRoutine(nil) } label: {
+            if !active.isEmpty { Divider().padding(.leading, 56) }
+            Button { router.openRecitations() } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "plus")
+                    Image(systemName: "square.grid.2x2")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(gold)
                         .frame(width: 32, height: 32)
                         .background(gold.opacity(0.12), in: Circle())
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("New routine").font(.subheadline.weight(.semibold)).foregroundStyle(vq.textPrimary)
-                        Text("Copy a preset or pick your own surah ranges").font(.caption).foregroundStyle(vq.textSecondary).lineLimit(1)
+                        Text("All recitations").font(.subheadline.weight(.semibold)).foregroundStyle(vq.textPrimary)
+                        Text(active.isEmpty ? "Before Sleep, Morning & Evening, Ruqyah or your own" : "Ruqyah, settings and new routines")
+                            .font(.caption).foregroundStyle(vq.textSecondary).lineLimit(1)
                     }
                     Spacer()
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                        .foregroundStyle(vq.textSecondary).accessibilityHidden(true)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 8)
                 .contentShape(Rectangle())
@@ -79,9 +62,7 @@ struct VQRecitationsCard: View {
         .background(vq.card, in: RoundedRectangle(cornerRadius: 16))
     }
 
-    private func count(_ n: Int) -> String { n == 1 ? "1 recitation" : "\(n) recitations" }
-
-    private func row(icon: String, title: String, subtitle: String, settings: @escaping () -> Void, play: @escaping () -> Void) -> some View {
+    private func row(icon: String, title: String, subtitle: String, settings: @escaping () -> Void, play: @escaping @MainActor () -> Void) -> some View {
         HStack(spacing: 12) {
             Button(action: settings) {
                 HStack(spacing: 12) {

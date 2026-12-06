@@ -95,17 +95,13 @@ enum VQPush {
             router.tab = .home
             VQFriday.shared.start(router: router)
         case "night", "sleep":
-            router.tab = .home
-            router.sheet = .nightCustomize
+            router.openRecitations(.settings(.beforeSleep))
         case "protection", "morning", "evening":
-            router.tab = .home
-            router.sheet = .protectionCustomize
+            router.openRecitations(.settings(.protection))
         case "ruqyah":
-            router.tab = .home
-            router.sheet = .ruqyah
+            router.openRecitations(.settings(.ruqyah))
         case "routine", "routines":
-            router.tab = .home
-            router.sheet = .customRoutine(nil)
+            router.openRecitations(.newRoutine)
         case "journey", "journal":
             router.tab = .home
             router.sheet = .journal

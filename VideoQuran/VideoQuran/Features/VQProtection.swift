@@ -293,7 +293,7 @@ struct VQProtectionCard: View {
                         Image(systemName: period.icon).font(.footnote).foregroundStyle(gold)
                         Text(period.label).font(.system(size: 10.5, weight: .bold)).tracking(0.8).foregroundStyle(gold)
                         Spacer()
-                        Button { router.sheet = .protectionCustomize } label: {
+                        Button { router.openRecitations(.settings(.protection)) } label: {
                             Label("Customize", systemImage: "slider.horizontal.3")
                                 .font(.caption.weight(.semibold)).foregroundStyle(gold)
                         }
@@ -371,6 +371,8 @@ struct VQSunnahPendingRow: View {
 // MARK: - Customize sheet
 
 struct VQProtectionCustomizeSheet: View {
+    /// Pushed as a page (Recitations) rather than presented as a sheet (Video Mode).
+    var asPage = false
     @ObservedObject private var store = VQProtection.shared
     @EnvironmentObject private var router: VQRouter
     @Environment(\.vq) private var vq
@@ -389,14 +391,14 @@ struct VQProtectionCustomizeSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        VQSheetStack(asPage: asPage) {
             Form {
                 Section {
                     Toggle(isOn: $store.isEnabled) {
                         Label("Show Morning & Evening card", systemImage: "sunrise")
                     }
                 } footer: {
-                    Text("One-tap recite-along on Today, from Fajr until Dhuhr and from Asr until Isha. \(store.todaySummary()). Prayer times follow the city in Reading Plan settings.")
+                    Text("One-tap recite-along on Today from Fajr until Dhuhr and from Asr until Isha, and in the Recitations card. \(store.todaySummary()). Prayer times follow the city in Reading Plan settings.")
                 }
                 .listRowBackground(vq.card)
 
@@ -440,7 +442,9 @@ struct VQProtectionCustomizeSheet: View {
             .background(vq.background)
             .navigationTitle("Morning & Evening")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar {
+                if !asPage { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            }
             .alert("Keep at least one recitation, or turn the card off.", isPresented: $minOneWarning) {
                 Button("OK", role: .cancel) {}
             }

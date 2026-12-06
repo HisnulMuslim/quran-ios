@@ -112,10 +112,11 @@ struct VQRootView: View {
         case "translations": router.sheet = .translations
         case "khatmah": router.sheet = .khatmah
         case "journal": router.sheet = .journal
-        case "night": router.sheet = .nightCustomize
-        case "protection": router.sheet = .protectionCustomize
-        case "ruqyah": router.sheet = .ruqyah
-        case "routine": router.sheet = .customRoutine(nil)
+        case "recitations": router.openRecitations()
+        case "night": router.openRecitations(.settings(.beforeSleep))
+        case "protection": router.openRecitations(.settings(.protection))
+        case "ruqyah": router.openRecitations(.settings(.ruqyah))
+        case "routine": router.openRecitations(.newRoutine)
         case "audio": router.sheet = .audioManager
         case "widgets": router.sheet = .widgets
         case "prayers": router.openPrayerTimes()
@@ -191,14 +192,6 @@ struct VQSheetContent: View {
                 VQKhatmahSheet()
             case .journal:
                 VQJournalSheet()
-            case .nightCustomize:
-                VQNightCustomizeSheet()
-            case .protectionCustomize:
-                VQProtectionCustomizeSheet()
-            case .ruqyah:
-                VQRuqyahSheet()
-            case .customRoutine(let id):
-                VQCustomRoutineSheet(routineId: id)
             case .audioManager:
                 VQAudioManagerSheet()
             case .widgets:

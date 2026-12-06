@@ -26,6 +26,8 @@ enum VQRecitationPause: Equatable, Codable {
     case none
     /// Blow into the hands and wipe over the body (the Quls before sleep, ruqyah), with a countdown.
     case blow(seconds: Int)
+    /// Blow lightly (nafth) into water, for ruqyah recited over water.
+    case blowWater(seconds: Int)
     /// A quiet breather with a countdown.
     case breather(seconds: Int)
 
@@ -34,7 +36,7 @@ enum VQRecitationPause: Equatable, Codable {
     var seconds: Int {
         switch self {
         case .none: 0
-        case .blow(let seconds), .breather(let seconds): seconds
+        case .blow(let seconds), .blowWater(let seconds), .breather(let seconds): seconds
         }
     }
 
@@ -43,6 +45,7 @@ enum VQRecitationPause: Equatable, Codable {
         switch self {
         case .none: nil
         case .blow: "Blow into your hands and wipe over your body"
+        case .blowWater: "Blow lightly into the water"
         case .breather: "Take a breath"
         }
     }
@@ -226,7 +229,7 @@ final class VQRecitationSession {
 }
 
 /// Routine settings Video Mode can open from the step chip.
-enum VQRecitationSettings {
+enum VQRecitationSettings: Hashable {
     case beforeSleep, protection, ruqyah
     /// One of My routines, by id.
     case custom(String)

@@ -179,10 +179,14 @@ struct VQQuranHomeView: View {
                                 .listRowBackground(Color.clear)
                         }
                     }
-                    // The Read card carries Continue Reading: always without a plan; with one, only
-                    // for a page read outside it, since the plan card resumes the plan itself.
+                    // The Read card carries Continue Reading without a plan. With one, the plan card
+                    // resumes the plan (reading it moves the plan's cursor, so the two stay together),
+                    // and a page read outside it is only a one-line "Also reading" row.
                     Section {
-                        VQReadQuranCard(continuePage: khatmah.activePlan != nil ? continueElsewherePage : (settings.hasLastRead ? settings.lastReadPage : nil))
+                        VQReadQuranCard(
+                            continuePage: khatmah.activePlan == nil && settings.hasLastRead ? settings.lastReadPage : nil,
+                            alsoReadingPage: continueElsewherePage
+                        )
                             .listRowInsets(EdgeInsets())
                             .listRowBackground(Color.clear)
                     } footer: {
@@ -223,7 +227,15 @@ struct VQQuranHomeView: View {
                             VQNotificationAskRow().listRowBackground(vq.card)
                         }
                     }
-                    // Every recitation routine, to play any time (Ruqyah lives only here).
+                    // The Daily Verse: new each day, so it leads the routines that can be played any time.
+                    if let entry = feed.todaysVerse {
+                        Section {
+                            VQDailyVerseCard(entry: entry, label: feed.todaysLabel)
+                                .listRowInsets(EdgeInsets())
+                                .listRowBackground(Color.clear)
+                        }
+                    }
+                    // The active recitation routines, to play any time; All recitations opens the full page.
                     Section {
                         VQRecitationsCard()
                             .listRowInsets(EdgeInsets())
@@ -233,13 +245,6 @@ struct VQQuranHomeView: View {
                     if let nightKey, night.isDone(nightKey: nightKey) { nightSection(nightKey) }
                     if let fridayKey, friday.isDone(fridayKey) { fridaySection(fridayKey) }
                     if let protectionWindow, protection.isDone(protectionWindow.key) { protectionSection(protectionWindow) }
-                    if let entry = feed.todaysVerse {
-                        Section {
-                            VQDailyVerseCard(entry: entry, label: feed.todaysLabel)
-                                .listRowInsets(EdgeInsets())
-                                .listRowBackground(Color.clear)
-                        }
-                    }
                 }
             }
             .listStyle(.insetGrouped)
@@ -281,6 +286,9 @@ struct VQQuranHomeView: View {
             }
             .navigationDestination(isPresented: mode == .home ? $router.showPrayerTimes : .constant(false)) {
                 VQPrayerTimesPage()
+            }
+            .navigationDestination(item: mode == .home ? $router.recitationRoute : .constant(nil)) { route in
+                VQRecitationRouteView(route: route)
             }
         }
     }
@@ -433,14 +441,18 @@ struct VQSearchSuggestions: View {
 /// Android ReadQuranHomeCard: the way into the Qur'an from Today. With a last-read page it leads
 /// with Continue Reading; Browse Surahs opens the Quran tab, Jump to Ayah the jump sheet.
 struct VQReadQuranCard: View {
+    /// Without a plan: the last page read, as the card's headline with a Resume button.
     let continuePage: Int?
+    /// With a plan: a page read outside it, as one quiet row under the buttons.
+    var alsoReadingPage: Int? = nil
     @EnvironmentObject private var router: VQRouter
     @Environment(\.vq) private var vq
 
-    private var continueReference: String? {
-        guard let continuePage else { return nil }
+    private var continueReference: String? { continuePage.map(reference) }
+
+    private func reference(_ page: Int) -> String {
         let pages = VQContainer.quran.pages
-        let info = pages[min(max(continuePage, 1), pages.count) - 1]
+        let info = pages[min(max(page, 1), pages.count) - 1]
         return "\(info.firstVerse.vqReference) · Juz' \(info.startJuz.juzNumber)"
     }
 
@@ -476,6 +488,22 @@ struct VQReadQuranCard: View {
                     button("Browse Surahs", filled: true, expand: true) { router.tab = .quran }
                     button("Jump to Ayah", filled: false, expand: false) { router.sheet = .jump(nil) }
                 }
+            }
+            if let alsoReadingPage {
+                Divider()
+                Button { router.openReader(VQReaderTarget(page: alsoReadingPage)) } label: {
+                    HStack(spacing: 6) {
+                        Text("Also reading").font(.caption.weight(.semibold)).foregroundStyle(vq.textSecondary)
+                        Text(reference(alsoReadingPage)).font(.caption).foregroundStyle(vq.textPrimary).lineLimit(1)
+                        Spacer(minLength: 4)
+                        Text("Resume").font(.caption.weight(.semibold)).foregroundStyle(vq.isDark ? vqGold : vq.accent)
+                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                            .foregroundStyle(vq.textSecondary).accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
             }
         }
         .padding(14)

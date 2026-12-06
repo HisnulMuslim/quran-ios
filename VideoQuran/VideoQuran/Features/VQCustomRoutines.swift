@@ -33,20 +33,56 @@ struct VQCustomItem: Codable, Equatable, Identifiable {
     var verses: [AyahNumber] { segments.flatMap(\.verses) }
 
     /// "×3 · blow & wipe after each".
-    var summary: String {
-        let after = pause == .none ? "straight through" : "\(pause.title.lowercased()) after each"
+    func summary(overWater: Bool) -> String {
+        let after = pause == .none ? "straight through" : "\(pause.title(overWater: overWater).lowercased()) after each"
         return "×\(repeats) · \(after)"
     }
 
-    var minutes: Int { VQRecitationEngine.estimateMinutes(segments: segments, repeats: repeats, pauseSeconds: pause.recitationPause.seconds) }
+    func minutes(blowSeconds: Int) -> Int {
+        VQRecitationEngine.estimateMinutes(
+            segments: segments, repeats: repeats,
+            pauseSeconds: pause.recitationPause(blowSeconds: blowSeconds, overWater: false).seconds
+        )
+    }
 }
 
 struct VQCustomRoutine: Codable, Equatable, Identifiable {
     var id: String
     var name: String
     var items: [VQCustomItem]
+    /// "Blow" blows lightly into water instead of into the hands to wipe (as in Ruqyah).
+    var overWater = false
+    /// The countdown after each "Blow".
+    var blowSeconds = VQRecitationPause.blowSeconds
+    /// In the Recitations card on Today. Off for a new routine.
+    var showInCard = false
 
-    var minutes: Int { items.reduce(0) { $0 + $1.minutes } }
+    init(id: String, name: String, items: [VQCustomItem]) {
+        self.id = id
+        self.name = name
+        self.items = items
+    }
+
+    // Routines saved before the water option have no overWater / blowSeconds.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        items = try c.decode([VQCustomItem].self, forKey: .items)
+        overWater = try c.decodeIfPresent(Bool.self, forKey: .overWater) ?? false
+        let seconds = try c.decodeIfPresent(Int.self, forKey: .blowSeconds) ?? VQRecitationPause.blowSeconds
+        blowSeconds = VQRuqyah.blowSecondsOptions.contains(seconds) ? seconds : VQRecitationPause.blowSeconds
+        // Routines saved before this switch were always in the card: keep them there.
+        showInCard = try c.decodeIfPresent(Bool.self, forKey: .showInCard) ?? true
+    }
+
+    var hasBlow: Bool { items.contains { $0.pause == .blow } }
+    var minutes: Int { items.reduce(0) { $0 + minutes($1) } }
+    func minutes(_ item: VQCustomItem) -> Int { item.minutes(blowSeconds: blowSeconds) }
+    func summary(_ item: VQCustomItem) -> String { item.summary(overWater: overWater) }
+    func recitationPause(_ item: VQCustomItem) -> VQRecitationPause {
+        item.pause.recitationPause(blowSeconds: blowSeconds, overWater: overWater)
+    }
 }
 
 /// Presets a new routine can start from.
@@ -72,7 +108,7 @@ enum VQRoutineTemplate: String, CaseIterable, Identifiable {
         }
         return routine?.items.map { item in
             let pause: VQRuqyahPause = switch item.pause {
-            case .blow: .blow
+            case .blow, .blowWater: .blow
             case .breather: .breather
             case .none: .none
             }
@@ -133,8 +169,8 @@ final class VQCustomRoutines: ObservableObject {
             name: routine.name, icon: "list.bullet.rectangle.fill",
             items: routine.items.map {
                 VQRecitationItem(
-                    id: $0.id, title: $0.title, approxMinutes: $0.minutes, segments: $0.segments,
-                    repeats: $0.repeats, pause: $0.pause.recitationPause, pauseAfterLast: true
+                    id: $0.id, title: $0.title, approxMinutes: routine.minutes($0), segments: $0.segments,
+                    repeats: $0.repeats, pause: routine.recitationPause($0), pauseAfterLast: true
                 )
             },
             completion: .plain
@@ -154,6 +190,8 @@ final class VQCustomRoutines: ObservableObject {
 /// New routine (id nil) or edit one. Changes are kept until Save.
 struct VQCustomRoutineSheet: View {
     let routineId: String?
+    /// Pushed as a page (Recitations) rather than presented as a sheet (Video Mode).
+    let asPage: Bool
     @ObservedObject private var store = VQCustomRoutines.shared
     @EnvironmentObject private var router: VQRouter
     @Environment(\.vq) private var vq
@@ -166,8 +204,9 @@ struct VQCustomRoutineSheet: View {
     @State private var addFrom = 1
     @State private var addTo = 30
 
-    init(routineId: String?) {
+    init(routineId: String?, asPage: Bool = false) {
         self.routineId = routineId
+        self.asPage = asPage
         let existing = routineId.flatMap { VQCustomRoutines.shared.routine($0) }
         _draft = State(initialValue: existing ?? VQCustomRoutine(id: UUID().uuidString, name: "", items: []))
     }
@@ -177,13 +216,18 @@ struct VQCustomRoutineSheet: View {
     private var canSave: Bool { !trimmedName.isEmpty && !draft.items.isEmpty }
     private var addCount: Int { VQContainer.quran.suras[addSura - 1].verses.count }
 
+    /// Unsaved changes: the sheet can't be swiped away and the page's back button turns into Cancel.
+    private var isDirty: Bool {
+        draft != (routineId.flatMap { store.routine($0) } ?? draft) || (isNew && !draft.items.isEmpty)
+    }
+
     private func commit() {
         draft.name = trimmedName
         store.save(draft)
     }
 
     var body: some View {
-        NavigationStack {
+        VQSheetStack(asPage: asPage) {
             Form {
                 Section {
                     TextField("Name, e.g. Daily Al-Mulk", text: $draft.name)
@@ -193,12 +237,25 @@ struct VQCustomRoutineSheet: View {
                 }
                 .listRowBackground(vq.card)
 
+                Section {
+                    Toggle(isOn: $draft.showInCard) {
+                        Label("Show in Recitations card", systemImage: "rectangle.stack")
+                    }
+                } footer: {
+                    Text("Keeps this routine in the Recitations card on Today. It is always in All recitations and the Recitations widget.")
+                }
+                .listRowBackground(vq.card)
+
                 if isNew && draft.items.isEmpty {
                     Section {
                         ForEach(VQRoutineTemplate.allCases.filter { $0 != .empty }) { template in
                             Button {
                                 withAnimation {
                                     draft.items = template.items
+                                    if template == .ruqyah {
+                                        draft.overWater = VQRuqyah.shared.overWater
+                                        draft.blowSeconds = VQRuqyah.shared.blowSeconds
+                                    }
                                     if trimmedName.isEmpty { draft.name = "My \(template.title)" }
                                 }
                             } label: {
@@ -218,7 +275,7 @@ struct VQCustomRoutineSheet: View {
                         ForEach($draft.items) { $item in
                             NavigationLink {
                                 VQCustomItemEditor(
-                                    item: $item, canRemove: draft.items.count > 1,
+                                    item: $item, overWater: draft.overWater, canRemove: draft.items.count > 1,
                                     onRemove: { draft.items.removeAll { $0.id == item.id } },
                                     // Leaving for the reader closes this sheet: keep what was set.
                                     onLeave: { if canSave { commit() } }
@@ -226,7 +283,7 @@ struct VQCustomRoutineSheet: View {
                             } label: {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(vq.textPrimary)
-                                    Text("\(item.summary) · ~\(item.minutes) min").font(.caption).foregroundStyle(vq.textSecondary)
+                                    Text("\(draft.summary(item)) · ~\(draft.minutes(item)) min").font(.caption).foregroundStyle(vq.textSecondary)
                                 }
                             }
                         }
@@ -238,6 +295,19 @@ struct VQCustomRoutineSheet: View {
                         Text("Tap one to set how many times, what follows it, or to practise it in Hifz mode. Edit to reorder or remove.")
                     }
                     .listRowBackground(vq.card)
+                }
+
+                if draft.hasBlow {
+                    VQBlowSettingsSection(
+                        overWater: Binding(
+                            get: { draft.overWater },
+                            set: { water in
+                                draft.blowSeconds = VQRuqyah.blowSeconds(draft.blowSeconds, switchingFrom: draft.overWater, to: water)
+                                draft.overWater = water
+                            }
+                        ),
+                        blowSeconds: $draft.blowSeconds
+                    )
                 }
 
                 Section {
@@ -296,7 +366,7 @@ struct VQCustomRoutineSheet: View {
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                if !asPage || isDirty { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         commit()
@@ -321,13 +391,15 @@ struct VQCustomRoutineSheet: View {
         }
         .tint(vq.isDark ? hex(0x6FD3B8) : vq.accent)
         .presentationDetents([.large])
-        .interactiveDismissDisabled(draft != (routineId.flatMap { store.routine($0) } ?? draft) || (isNew && !draft.items.isEmpty))
+        .interactiveDismissDisabled(isDirty)
+        .navigationBarBackButtonHidden(asPage && isDirty)
     }
 }
 
 /// How many times, what follows each recitation, Hifz practice, remove.
 private struct VQCustomItemEditor: View {
     @Binding var item: VQCustomItem
+    let overWater: Bool
     let canRemove: Bool
     let onRemove: () -> Void
     let onLeave: () -> Void
@@ -351,11 +423,15 @@ private struct VQCustomItemEditor: View {
 
             Section {
                 Picker("After each", selection: $item.pause) {
-                    ForEach(VQRuqyahPause.allCases) { Text($0.title).tag($0) }
+                    ForEach(VQRuqyahPause.allCases) { Text($0.title(overWater: overWater)).tag($0) }
                 }
                 .pickerStyle(.segmented)
             } header: {
                 Text("After each recitation")
+            } footer: {
+                if item.pause == .blow {
+                    Text(overWater ? "Blow into the water. Set the time on the routine's page." : "Blow into your hands and wipe. Over water, and the time, are set on the routine's page.")
+                }
             }
             .listRowBackground(vq.card)
 
