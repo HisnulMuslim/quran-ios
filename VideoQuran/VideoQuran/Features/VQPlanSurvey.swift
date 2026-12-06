@@ -88,6 +88,10 @@ struct VQPlanSurveyAnswers: Equatable {
     var reading: VQSurveyReading?
     var style: VQKhatmahStyle?
     var minutes: Int?
+    /// Once a day: read after this Salah, or at `customTimeMinutes` (minutes of the day).
+    var anchor: VQPrayerSlot?
+    var customTimeMinutes: Int?
+    var readAfterChosen: Bool { anchor != nil || customTimeMinutes != nil }
 }
 
 struct VQPlanSurveyResult: Equatable {
@@ -102,6 +106,9 @@ struct VQPlanSurveyResult: Equatable {
     let lighterIndex: Int?
     let heavierIndex: Int?
     let note: String?
+    var minutesPerPage = 3.0
+    var anchor: VQPrayerSlot?
+    var customTimeMinutes: Int?
 }
 
 enum VQPlanSurvey {
@@ -110,6 +117,16 @@ enum VQPlanSurvey {
     static let minuteChoices = [5, 10, 20, 30]
 
     static func recommend(_ answers: VQPlanSurveyAnswers, ladderOverride: Int? = nil, now: Date = Date()) -> VQPlanSurveyResult {
+        var result = recommendPace(answers, ladderOverride: ladderOverride, now: now)
+        result.minutesPerPage = (answers.reading ?? .slow).minutesPerPage
+        if answers.style == .singleDaily {
+            result.anchor = answers.anchor
+            result.customTimeMinutes = answers.customTimeMinutes
+        }
+        return result
+    }
+
+    private static func recommendPace(_ answers: VQPlanSurveyAnswers, ladderOverride: Int?, now: Date) -> VQPlanSurveyResult {
         let reading = answers.reading ?? .slow
         let style = answers.style ?? .fiveSalah
         let minutes = answers.minutes ?? 10
@@ -173,8 +190,8 @@ enum VQPlanSurvey {
     static func planLine(_ result: VQPlanSurveyResult) -> String {
         if result.style == .singleDaily {
             let n = result.pagesPerDay
-            if result.pace == .targetDate { return "~\(n) pages a day, in one sitting" }
-            return n == 1 ? "1 page a day, in one sitting" : "\(n) pages a day, in one sitting"
+            let base = result.pace == .targetDate ? "~\(n) pages a day" : n == 1 ? "1 page a day" : "\(n) pages a day"
+            return base + " · " + readAfterLabel(result.anchor, result.customTimeMinutes)
         }
         switch result.pace {
         case .monthly30: return "4 pages after each Salah"
@@ -183,6 +200,84 @@ enum VQPlanSurvey {
         case .twoPagesDaily: return "1 page after Fajr & Dhuhr"
         case .onePageDaily: return "1 page after Fajr"
         case .targetDate: return "~\(result.pagesPerDay) pages a day, across the five Salah"
+        }
+    }
+
+    static func timeLabel(_ minutes: Int) -> String {
+        let date = Calendar.current.date(from: DateComponents(hour: minutes / 60, minute: minutes % 60)) ?? Date()
+        return date.formatted(date: .omitted, time: .shortened)
+    }
+
+    static func readAfterLabel(_ anchor: VQPrayerSlot?, _ customTimeMinutes: Int?) -> String {
+        if let anchor { return "after \(anchor.title)" }
+        if let customTimeMinutes { return "at \(timeLabel(customTimeMinutes))" }
+        return "in one sitting"
+    }
+
+    private static func pages(_ n: Int) -> String { n == 1 ? "1 page" : "\(n) pages" }
+
+    /// "How it adds up", step by step, in the spirit of the well-known message:
+    /// 4 pages after each Salah × 5 = 20 pages = 1 Juz' a day = the whole Qur'an in a month.
+    static func breakdown(_ result: VQPlanSurveyResult) -> [String] {
+        let perDay = max(result.pagesPerDay, 1)
+        let fiveSalah = result.style == .fiveSalah
+        var lines: [String] = []
+        let perSalah: Int? = fiveSalah && result.pace != .targetDate && result.pace.pagesPerSalah > 0 ? result.pace.pagesPerSalah : nil
+        if let perSalah {
+            lines.append("\(pages(perSalah)) after each Salah")
+            lines.append("× 5 Salah = \(pages(perDay)) a day")
+        } else if fiveSalah, result.pace == .twoPagesDaily {
+            lines.append("1 page after Fajr + 1 after Dhuhr = 2 pages a day")
+        } else if fiveSalah, result.pace == .onePageDaily {
+            lines.append("1 page after Fajr = 1 page a day")
+        } else {
+            lines.append("\(result.pace == .targetDate ? "~" : "")\(pages(perDay)) a day, in one sitting")
+        }
+        if perDay == 20 {
+            lines.append("20 pages = 1 Juz’")
+        } else if perDay > 20 {
+            let juz = Double(perDay) / 20
+            lines.append("≈ \(juz == juz.rounded() ? String(Int(juz)) : String(format: "%.1f", juz)) Juz’ a day")
+        } else if perDay == 10 {
+            lines.append("= half a Juz’ a day")
+        } else {
+            lines.append("= 1 Juz’ every \(Int((20.0 / Double(perDay)).rounded(.up))) days")
+        }
+        let days = Int((Double(VQKhatmahEngine.totalPages) / Double(perDay)).rounded(.up))
+        let months = Int((Double(days) / 30.4).rounded())
+        if result.pace == .targetDate {
+            lines.append("= the whole Qur’an by \(monthYear(result.targetEndDateKey))")
+        } else if (29 ... 31).contains(days) {
+            lines.append("30 days = the whole Qur’an")
+        } else if days < 29 {
+            lines.append("\(days) days = the whole Qur’an")
+        } else if days < 75 {
+            lines.append("\(days) days = the whole Qur’an · \(365 / days) Khatmahs a year")
+        } else if days < 200 {
+            lines.append("~\(months) months = the whole Qur’an · \(365 / days) Khatmahs a year")
+        } else {
+            lines.append("~\(months) months = the whole Qur’an")
+        }
+        let sittingPages = perSalah ?? (fiveSalah && result.pace.isGentle ? 1 : perDay)
+        let minutes = max(Int((Double(sittingPages) * result.minutesPerPage).rounded(.up)), 1)
+        lines.append(fiveSalah && minutes <= 8 ? "Only ~\(minutes) min after each Salah"
+            : fiveSalah ? "~\(minutes) min after each Salah" : "~\(minutes) min a day")
+        return lines
+    }
+
+    /// The well-known way, offered gently when the suggestion is lighter: 4 pages after each Salah.
+    static func popularWayMinutes(_ minutesPerPage: Double) -> Int { Int((4 * minutesPerPage).rounded(.up)) }
+
+    /// "Once a day": the survey's Read After choice goes into the existing anchor / reminder time.
+    @MainActor static func applyReadAfter(_ result: VQPlanSurveyResult) {
+        guard result.style == .singleDaily else { return }
+        let store = VQKhatmahStore.shared
+        if let anchor = result.anchor {
+            store.prayer.dailyAnchor = anchor
+        } else if let time = result.customTimeMinutes {
+            store.prayer.dailyAnchor = nil
+            store.prayer.dailyReminderHour = time / 60
+            store.prayer.dailyReminderMinute = time % 60
         }
     }
 
@@ -232,8 +327,10 @@ struct VQNewPlanFlow: View {
                 let store = VQKhatmahStore.shared
                 store.createPlan(pace: result.pace, style: result.style, startPage: 1, name: "", targetEndDateKey: result.targetEndDateKey)
                 VQPlanIntention.set(store.activePlanId, text)
+                VQPlanSurvey.applyReadAfter(result)
                 onCreated()
             }, onAdjust: { result, text in
+                if let result { VQPlanSurvey.applyReadAfter(result) }
                 prefill = result
                 intention = text
                 showForm = true
@@ -289,22 +386,39 @@ struct VQPlanSurveyView: View {
                     question("When, and for how long?") {
                         option("After each Salah", selected: answers.style == .fiveSalah) { answers.style = .fiveSalah }
                         option("Once a day", selected: answers.style == .singleDaily) { answers.style = .singleDaily }
+                        if answers.style == .singleDaily {
+                            Text("Read after").font(.footnote.weight(.semibold)).foregroundStyle(vq.textSecondary).padding(.top, 6)
+                            ForEach([[VQPrayerSlot?.some(.fajr), .some(.dhuhr), .some(.asr)], [.some(.maghrib), .some(.isha), nil]], id: \.self) { row in
+                                HStack(spacing: 8) {
+                                    ForEach(row, id: \.self) { slot in
+                                        if let slot {
+                                            pill(slot.title, selected: answers.anchor == slot) {
+                                                answers.anchor = slot
+                                                answers.customTimeMinutes = nil
+                                            }
+                                        } else {
+                                            pill(answers.customTimeMinutes.map(VQPlanSurvey.timeLabel) ?? "Set time", selected: answers.customTimeMinutes != nil) {
+                                                answers.anchor = nil
+                                                answers.customTimeMinutes = answers.customTimeMinutes ?? 20 * 60
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if answers.customTimeMinutes != nil {
+                                DatePicker("Read at", selection: customTimeBinding, displayedComponents: .hourAndMinute)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(vq.textPrimary)
+                            }
+                        }
                         Text("Minutes a day").font(.footnote.weight(.semibold)).foregroundStyle(vq.textSecondary).padding(.top, 6)
                         HStack(spacing: 8) {
                             ForEach(VQPlanSurvey.minuteChoices, id: \.self) { m in
-                                let selected = answers.minutes == m
-                                Button { answers.minutes = m } label: {
-                                    Text(m == 30 ? "30+" : "\(m)")
-                                        .font(.body.weight(.bold))
-                                        .frame(maxWidth: .infinity).padding(.vertical, 12)
-                                        .foregroundStyle(selected ? vq.onAccentFill : vq.textPrimary)
-                                        .background(selected ? vq.accentFill : vq.card, in: RoundedRectangle(cornerRadius: 12))
-                                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(vq.stroke, lineWidth: 1))
-                                }
-                                .buttonStyle(.plain)
+                                pill(m == 30 ? "30+" : "\(m)", selected: answers.minutes == m) { answers.minutes = m }
                             }
                         }
-                        primary("See my plan", enabled: answers.style != nil && answers.minutes != nil) {
+                        primary("See my plan", enabled: answers.style != nil && answers.minutes != nil
+                            && (answers.style == .fiveSalah || answers.readAfterChosen)) {
                             ladderOverride = nil
                             step = 4
                         }
@@ -333,9 +447,20 @@ struct VQPlanSurveyView: View {
         #if DEBUG
         // Simulator hook: VQ_SURVEY_DEMO=ramadan jumps to the result for Ramadan · few a week · slow · 10 min.
         .onAppear {
-            if ProcessInfo.processInfo.environment["VQ_SURVEY_DEMO"] == "ramadan" {
+            switch ProcessInfo.processInfo.environment["VQ_SURVEY_DEMO"] {
+            case "ramadan":
                 answers = VQPlanSurveyAnswers(why: .ramadan, habit: .fewAWeek, reading: .slow, style: .fiveSalah, minutes: 10)
                 step = 4
+            case "daily":
+                answers = VQPlanSurveyAnswers(why: .khatmah, habit: .daily, reading: .fluent, style: .fiveSalah, minutes: 10)
+                step = 4
+            case "isha":
+                answers = VQPlanSurveyAnswers(why: .habit, habit: .rarely, reading: .translation, style: .singleDaily, minutes: 20, anchor: .isha)
+                step = 4
+            case "step3":
+                answers = VQPlanSurveyAnswers(why: .habit, habit: .rarely, reading: .translation, style: .singleDaily, minutes: 20, customTimeMinutes: 21 * 60 + 30)
+                step = 3
+            default: break
             }
         }
         #endif
@@ -363,6 +488,42 @@ struct VQPlanSurveyView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(vq.card, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(vq.stroke, lineWidth: 1))
+        // How it adds up, step by step.
+        VStack(alignment: .leading, spacing: 6) {
+            Text("HOW IT ADDS UP").font(.caption2.weight(.bold)).tracking(0.8).foregroundStyle(gold)
+            let steps = VQPlanSurvey.breakdown(result)
+            ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+                let last = i == steps.count - 1
+                Text(step)
+                    .font(last ? .subheadline : .body.weight(.semibold))
+                    .foregroundStyle(last ? vq.textSecondary : vq.textPrimary)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(vq.card, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(vq.stroke, lineWidth: 1))
+        // The well-known way, offered (never pushed) to people already reading regularly.
+        let isPopularWay = result.pace == .monthly30 && result.style == .fiveSalah
+        let readsRegularly = answers.habit == .daily || answers.habit == .fewAWeek
+        if !isPopularWay, readsRegularly, answers.why != .reconnect {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("The way many finish every month").font(.subheadline.weight(.bold)).foregroundStyle(gold)
+                Text("4 pages after each Salah × 5 = 20 pages = 1 Juz’ a day = the whole Qur’an in 30 days. For you, ~\(VQPlanSurvey.popularWayMinutes(result.minutesPerPage)) min after each Salah.")
+                    .font(.footnote).foregroundStyle(vq.textSecondary)
+                Button("Try it ›") {
+                    answers.style = .fiveSalah
+                    ladderOverride = VQPlanSurvey.ladder.count - 1
+                }
+                .font(.subheadline.weight(.bold))
+                .foregroundStyle(vq.isDark ? hex(0x6FD3B8) : vq.accent)
+                .buttonStyle(.plain)
+                .padding(.top, 2)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(gold.opacity(0.45), lineWidth: 1))
+        }
         Text(VQQuranDays.consistencyHadith).font(.footnote).italic().foregroundStyle(vq.textSecondary)
         Text("Your intention (optional)").font(.footnote.weight(.semibold)).foregroundStyle(vq.textSecondary)
         TextField((answers.why ?? .other).intentionHint, text: $intention, axis: .vertical)
@@ -387,7 +548,7 @@ struct VQPlanSurveyView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title).font(.title2.weight(.bold)).foregroundStyle(vq.textPrimary)
             if let note { Text(note).font(.subheadline).foregroundStyle(vq.textSecondary) }
-            VStack(spacing: 8) { content() }.padding(.top, 4)
+            VStack(alignment: .leading, spacing: 8) { content() }.padding(.top, 4)
         }
     }
 
@@ -402,6 +563,31 @@ struct VQPlanSurveyView: View {
             .background(vq.card, in: RoundedRectangle(cornerRadius: 14))
             .overlay(RoundedRectangle(cornerRadius: 14).stroke(selected ? (vq.isDark ? hex(0x6FD3B8) : vq.accent) : vq.stroke, lineWidth: selected ? 1.5 : 1))
             .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var customTimeBinding: Binding<Date> {
+        Binding(
+            get: {
+                let m = answers.customTimeMinutes ?? 20 * 60
+                return Calendar.current.date(from: DateComponents(hour: m / 60, minute: m % 60)) ?? Date()
+            },
+            set: { date in
+                let c = Calendar.current.dateComponents([.hour, .minute], from: date)
+                answers.customTimeMinutes = (c.hour ?? 20) * 60 + (c.minute ?? 0)
+            }
+        )
+    }
+
+    private func pill(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.bold)).lineLimit(1)
+                .frame(maxWidth: .infinity).padding(.vertical, 11)
+                .foregroundStyle(selected ? vq.onAccentFill : vq.textPrimary)
+                .background(selected ? vq.accentFill : vq.card, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(vq.stroke, lineWidth: 1))
         }
         .buttonStyle(.plain)
     }
