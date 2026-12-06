@@ -43,6 +43,9 @@ enum VQProtectionItem: String, CaseIterable, Identifiable {
 
     var approxMinutes: Int { self == .kursi ? 1 : 3 }
 
+    /// "Ayat al-Kursi" / "the three Quls", for one-line summaries.
+    var shortTitle: String { self == .kursi ? "Ayat al-Kursi" : "the three Quls" }
+
     /// Recited straight through: no blowing between rounds in the morning and evening.
     var recitationItem: VQRecitationItem {
         switch self {

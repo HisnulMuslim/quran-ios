@@ -215,6 +215,12 @@ struct VQQuranHomeView: View {
                         }
                         if khatmah.activePlan == nil { Section { planPromptRow } }
                     }
+                    // Every recitation routine, to play any time (Ruqyah lives only here).
+                    Section {
+                        VQRecitationsCard()
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
                     // Done tonight: a single line below the reading cards.
                     if let nightKey, night.isDone(nightKey: nightKey) { nightSection(nightKey) }
                     if let fridayKey, friday.isDone(fridayKey) { fridaySection(fridayKey) }

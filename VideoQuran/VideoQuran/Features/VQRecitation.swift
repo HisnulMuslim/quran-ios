@@ -61,12 +61,15 @@ struct VQRecitationItem: Equatable, Codable, Identifiable {
     let segments: [VQRecitationSegment]
     /// Odd counts only (1, 3, 5, 7).
     let repeats: Int
+    /// After each round but the last (the Quls before sleep), or after every round with `pauseAfterLast`
+    /// (ruqyah: blow after each recitation, the last one included).
     let pause: VQRecitationPause
+    let pauseAfterLast: Bool
 
     static let repeatOptions = [1, 3, 5, 7]
 
     init(id: String, title: String, roundTitle: String? = nil, reference: String? = nil, approxMinutes: Int,
-         segments: [VQRecitationSegment], repeats: Int = 1, pause: VQRecitationPause = .none) {
+         segments: [VQRecitationSegment], repeats: Int = 1, pause: VQRecitationPause = .none, pauseAfterLast: Bool = false) {
         self.id = id
         self.title = title
         self.roundTitle = roundTitle
@@ -75,6 +78,7 @@ struct VQRecitationItem: Equatable, Codable, Identifiable {
         self.segments = segments
         self.repeats = Self.oddRepeats(repeats)
         self.pause = pause
+        self.pauseAfterLast = pauseAfterLast
     }
 
     /// Clamps to 1…7 and rounds an even count up to the next odd one.
@@ -84,10 +88,34 @@ struct VQRecitationItem: Equatable, Codable, Identifiable {
     }
 }
 
+/// A du'a shown when a routine ends.
+struct VQRecitationDua: Equatable {
+    let arabic: String
+    let transliteration: String
+    let meaning: String
+    let reference: String
+
+    /// Before Sleep.
+    static let sleep = VQRecitationDua(
+        arabic: "بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا",
+        transliteration: "Bismika Allāhumma amūtu wa aḥyā",
+        meaning: "In Your name, O Allah, I die and I live.",
+        reference: "Al-Bukhari 6324"
+    )
+
+    /// Ruqyah: the Prophet's ﷺ du'a for the sick.
+    static let healing = VQRecitationDua(
+        arabic: "أَذْهِبِ الْبَاسَ رَبَّ النَّاسِ، اشْفِ وَأَنْتَ الشَّافِي، لَا شِفَاءَ إِلَّا شِفَاؤُكَ، شِفَاءً لَا يُغَادِرُ سَقَمًا",
+        transliteration: "Adhhibil-ba’sa Rabban-nās, ishfi wa antash-Shāfī, lā shifā’a illā shifā’uk, shifā’an lā yughādiru saqamā",
+        meaning: "Remove the harm, Lord of mankind, and heal, for You are the Healer. There is no healing but Your healing, a healing that leaves no illness.",
+        reference: "Al-Bukhari 5743, Muslim 2191"
+    )
+}
+
 /// How a routine closes once its last step ends.
 enum VQRecitationCompletion: Equatable {
-    /// The sleeping du'a (Before Sleep).
-    case sleepDua
+    /// "<Name> complete" with a du'a (Before Sleep, Ruqyah).
+    case dua(VQRecitationDua)
     /// "<Name> complete".
     case plain
     /// "<Name> complete" with a closing line (a hadith and its source).
@@ -109,8 +137,8 @@ struct VQRecitationRoutine: Equatable {
 /// One step of the expanded playlist.
 struct VQRecitationStep: Equatable {
     let segment: VQRecitationSegment
-    /// Pause before this step (before each repeat round of an item).
-    let pauseBefore: VQRecitationPause
+    /// Pause after this step (after a round of an item).
+    let pauseAfter: VQRecitationPause
     /// Index into the routine's items.
     let itemIndex: Int
     /// 0-based round.
@@ -119,20 +147,33 @@ struct VQRecitationStep: Equatable {
 
 enum VQRecitationEngine {
     /// Expands items into play steps in order, repeating each item's segments `repeats` times with its
-    /// pause before every round after the first.
+    /// pause after every round but the last (or after every round with `pauseAfterLast`).
     static func playlist(_ items: [VQRecitationItem]) -> [VQRecitationStep] {
         items.enumerated().flatMap { itemIndex, item in
             (0 ..< item.repeats).flatMap { pass in
                 item.segments.enumerated().map { index, segment in
-                    VQRecitationStep(
+                    let roundEnds = index == item.segments.count - 1
+                    let pauses = roundEnds && (pass < item.repeats - 1 || item.pauseAfterLast)
+                    return VQRecitationStep(
                         segment: segment,
-                        pauseBefore: pass > 0 && index == 0 ? item.pause : .none,
+                        pauseAfter: pauses ? item.pause : .none,
                         itemIndex: itemIndex,
                         pass: pass
                     )
                 }
             }
         }
+    }
+
+    /// The countdown line on the pause card after `index`: the next round, the next item, or the end.
+    static func countdown(routine: VQRecitationRoutine, steps: [VQRecitationStep], after index: Int, seconds: Int) -> String {
+        guard steps.indices.contains(index + 1) else { return "Finishing in \(seconds)" }
+        let next = steps[index + 1]
+        let item = routine.items[next.itemIndex]
+        if next.itemIndex == steps[index].itemIndex {
+            return "Round \(next.pass + 1) of \(item.repeats) starts in \(seconds)"
+        }
+        return "Next: \(item.title) in \(seconds)"
     }
 
     /// "Before Sleep · 3 of 5 · Ayat al-Kursi" / "Before Sleep · 5 of 5 · The three Quls · Round 2 of 3".
@@ -178,18 +219,18 @@ final class VQRecitationSession {
 
 /// Routine settings Video Mode can open from the step chip.
 enum VQRecitationSettings {
-    case beforeSleep, protection
+    case beforeSleep, protection, ruqyah
 }
 
 // MARK: - Video Mode cards
 
-/// Between rounds of an item: the note (e.g. blow and wipe) and a countdown, so the silence never
-/// looks like the end. Android: RecitationPauseCard.
+/// After a round: the note (e.g. blow and wipe) and a countdown, so the silence never looks like the
+/// end. Android: RecitationPauseCard.
 struct VQRecitationPauseCard: View {
     let icon: String
     let note: String
-    let round: Int
-    let rounds: Int
+    /// "Round 2 of 3 starts in 5" / "Next: Ayat al-Kursi in 5" / "Finishing in 5".
+    let countdown: (Int) -> String
     let endsAt: Date
     let onContinue: () -> Void
 
@@ -200,7 +241,7 @@ struct VQRecitationPauseCard: View {
                 .font(.headline).multilineTextAlignment(.center)
             TimelineView(.periodic(from: .now, by: 0.5)) { context in
                 let seconds = max(0, Int(ceil(endsAt.timeIntervalSince(context.date))))
-                Text("Round \(round) of \(rounds) starts in \(seconds)")
+                Text(countdown(seconds))
                     .font(.subheadline).foregroundStyle(.white.opacity(0.75)).monospacedDigit()
             }
             Button("Continue", action: onContinue)
@@ -216,7 +257,7 @@ struct VQRecitationPauseCard: View {
     }
 }
 
-/// After the last step: a quiet card (with the sleeping du'a for Before Sleep). Nothing plays and
+/// After the last step: a quiet card (with a du'a for Before Sleep and Ruqyah). Nothing plays and
 /// nothing moves on its own; Done closes Video Mode. Android: RecitationCompletionCard.
 struct VQRecitationCompletionCard: View {
     let routine: VQRecitationRoutine
@@ -229,14 +270,14 @@ struct VQRecitationCompletionCard: View {
             VStack(spacing: 0) {
                 Image(systemName: routine.icon).font(.largeTitle).foregroundStyle(vqGold).accessibilityHidden(true)
                 Text("\(routine.name) complete").font(.title3.weight(.bold)).padding(.top, 10)
-                if routine.completion == .sleepDua {
-                    Text("بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا")
+                if case .dua(let dua) = routine.completion {
+                    Text(dua.arabic)
                         .font(.system(size: 26)).multilineTextAlignment(.center).padding(.top, 18)
-                    Text("Bismika Allāhumma amūtu wa aḥyā")
-                        .font(.subheadline).italic().foregroundStyle(vqGold).padding(.top, 6)
-                    Text("In Your name, O Allah, I die and I live.")
+                    Text(dua.transliteration)
+                        .font(.subheadline).italic().foregroundStyle(vqGold).multilineTextAlignment(.center).padding(.top, 6)
+                    Text(dua.meaning)
                         .font(.subheadline).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center).padding(.top, 4)
-                    Text("Al-Bukhari 6324").font(.caption2).foregroundStyle(.white.opacity(0.5)).padding(.top, 4)
+                    Text(dua.reference).font(.caption2).foregroundStyle(.white.opacity(0.5)).padding(.top, 4)
                 }
                 if case .line(let line) = routine.completion {
                     Text(line)

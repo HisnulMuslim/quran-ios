@@ -117,10 +117,15 @@ struct VQVideoModeView: View {
                 }
                 .padding(.bottom, 8)
 
-                if let ends = recitationPauseEnds, let recitation, recitation.steps.indices.contains(recitation.index + 1),
-                   let item = recitation.item(at: recitation.index + 1), let note = recitation.steps[recitation.index + 1].pauseBefore.note {
-                    VQRecitationPauseCard(icon: recitation.routine.icon, note: note, round: recitation.steps[recitation.index + 1].pass + 1, rounds: item.repeats, endsAt: ends) {
-                        goToRecitationStep(recitation.index + 1)
+                if let ends = recitationPauseEnds, let recitation, recitation.steps.indices.contains(recitation.index),
+                   let note = recitation.steps[recitation.index].pauseAfter.note {
+                    let index = recitation.index
+                    VQRecitationPauseCard(
+                        icon: recitation.routine.icon, note: note,
+                        countdown: { VQRecitationEngine.countdown(routine: recitation.routine, steps: recitation.steps, after: index, seconds: $0) },
+                        endsAt: ends
+                    ) {
+                        goToRecitationStep(index + 1)
                     }
                 }
                 if let completedRoutine {
@@ -158,6 +163,7 @@ struct VQVideoModeView: View {
                 case .saveTag(let verses): VQSaveTagSheet(verses: verses)
                 case .recitationSettings(.beforeSleep): VQNightCustomizeSheet()
                 case .recitationSettings(.protection): VQProtectionCustomizeSheet()
+                case .recitationSettings(.ruqyah): VQRuqyahSheet()
                 }
             }
             .vqThemed()
@@ -584,16 +590,18 @@ struct VQVideoModeView: View {
     private func recitationStepFinished(_ index: Int) {
         guard let session = recitation, session.index == index else { return }
         let next = index + 1
-        guard next < session.steps.count else { finishRecitation(); return }
-        let pause = TimeInterval(session.steps[next].pauseBefore.seconds)
-        guard pause > 0 else { playRecitationStep(next); return }
+        let pause = TimeInterval(session.steps[index].pauseAfter.seconds)
+        guard pause > 0 else {
+            if next < session.steps.count { playRecitationStep(next) } else { finishRecitation() }
+            return
+        }
         recitationPauseEnds = Date().addingTimeInterval(pause)
         recitationPauseTask?.cancel()
         recitationPauseTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(pause))
             guard !Task.isCancelled, recitation === session, session.index == index else { return }
             recitationPauseEnds = nil
-            playRecitationStep(next)
+            if next < session.steps.count { playRecitationStep(next) } else { finishRecitation() }
         }
     }
 

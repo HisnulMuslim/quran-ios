@@ -264,7 +264,7 @@ final class VQNightRecitation: ObservableObject {
         VQRecitationRoutine(
             name: "Before Sleep", icon: "moon.fill",
             items: VQNightItem.allCases.filter(selected.contains).map(\.recitationItem),
-            completion: .sleepDua
+            completion: .dua(.sleep)
         )
     }
 
