@@ -754,7 +754,6 @@ struct VQMoreMenu: View {
 
     var body: some View {
         Menu {
-            Button { router.sheet = .saved } label: { Label("Saved & Tags", systemImage: "bookmark") }
             Button { router.sheet = .jump(nil) } label: { Label("Jump to Ayah", systemImage: "arrow.uturn.right") }
             Button { router.sheet = .khatmah } label: { Label("Reading Plan", systemImage: "calendar.badge.checkmark") }
             Button { router.openJournal() } label: { Label("My Qur’an Journey", systemImage: "map") }
@@ -763,6 +762,7 @@ struct VQMoreMenu: View {
             Button { VQAppInfo.shareApp() } label: { Label("Share App", systemImage: "square.and.arrow.up") }
             Button { VQAppInfo.contactUs(openURL) } label: { Label("Contact Us", systemImage: "envelope") }
             Button { VQAppInfo.moreApps(openURL) } label: { Label("More Apps", systemImage: "square.grid.2x2") }
+            Divider()
             Button { router.sheet = .aboutUs } label: { Label("About Us", systemImage: "info.circle") }
             Button { router.sheet = .aboutSources } label: { Label("About Sources", systemImage: "books.vertical") }
         } label: {
