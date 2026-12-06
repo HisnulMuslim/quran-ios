@@ -23,6 +23,7 @@ final class VQBootstrap {
         VQJournal.importLegacyFileIfNeeded()
         VQKhatmahStore.shared.scheduleReminders()
         VQNightRecitation.shared.scheduleReminders() // Isha moves daily: keep a week of nights queued
+        VQProtection.shared.scheduleReminders() // Fajr and Asr move daily too
         VQWidgetBridge.shared.start()
         VQHasanat.shared.load()
         VQFriday.shared.scheduleReminders()

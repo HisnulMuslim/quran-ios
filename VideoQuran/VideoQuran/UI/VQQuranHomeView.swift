@@ -19,6 +19,7 @@ struct VQQuranHomeView: View {
     @ObservedObject private var khatmah = VQKhatmahStore.shared
     @ObservedObject private var night = VQNightRecitation.shared
     @ObservedObject private var friday = VQFriday.shared
+    @ObservedObject private var protection = VQProtection.shared
     @ObservedObject private var saved = VQSavedStore.shared
     @State private var clock = Date()
     @Environment(\.vq) private var vq
@@ -44,6 +45,70 @@ struct VQQuranHomeView: View {
     }
 
     private var fridayKey: String? { friday.visibleFridayKey(now: clock) }
+    private var protectionWindow: VQProtectionWindow? { protection.visibleWindow(now: clock) }
+
+    /// A time-bound Sunnah recitation that is pending on Today.
+    private enum SunnahCard: Hashable {
+        case night(String), friday(String), protection(VQProtectionWindow)
+    }
+
+    /// Pending Sunnah recitations, the one whose window closes soonest first: only that one gets the
+    /// full card, so Today never stacks them (Before Sleep closes at Fajr, Morning at Dhuhr, Evening
+    /// at Isha, Friday at Maghrib).
+    private var pendingSunnah: [SunnahCard] {
+        let now = VQDayKey.minutes(clock)
+        let today = VQKhatmahEngine.dateKey(clock)
+        var cards: [(card: SunnahCard, minutesLeft: Int)] = []
+        if let nightKey, !night.isDone(nightKey: nightKey) {
+            let fajr = night.window(on: clock).fajr
+            cards.append((.night(nightKey), nightKey == today && now >= fajr ? 24 * 60 - now + fajr : fajr - now))
+        }
+        if let fridayKey, !friday.isDone(fridayKey) {
+            let maghrib = VQKhatmahStore.shared.prayer.schedule(for: clock).maghrib
+            let sunset = maghrib > 0 ? maghrib : 18 * 60
+            cards.append((.friday(fridayKey), fridayKey == today ? sunset - now : 24 * 60 - now + sunset))
+        }
+        if let protectionWindow, !protection.isDone(protectionWindow.key) {
+            cards.append((.protection(protectionWindow), protectionWindow.closesAt - now))
+        }
+        return cards.sorted { $0.minutesLeft < $1.minutesLeft }.map(\.card)
+    }
+
+    @ViewBuilder
+    private func sunnahCard(_ card: SunnahCard) -> some View {
+        switch card {
+        case .night(let key): nightSection(key)
+        case .friday(let key): fridaySection(key)
+        case .protection(let window): protectionSection(window)
+        }
+    }
+
+    /// One line for a pending recitation while another card leads.
+    @ViewBuilder
+    private func sunnahRow(_ card: SunnahCard) -> some View {
+        switch card {
+        case .night:
+            VQSunnahPendingRow(icon: "moon.stars.fill", title: "Before Sleep", subtitle: "until Fajr") {
+                night.start(router: router)
+            }
+        case .friday:
+            VQSunnahPendingRow(icon: "sun.max.fill", title: "Al-Kahf", subtitle: "until Maghrib Friday") {
+                friday.start(router: router)
+            }
+        case .protection(let window):
+            VQSunnahPendingRow(icon: window.period.icon, title: window.period.title, subtitle: window.period.until) {
+                protection.start(window.period, router: router)
+            }
+        }
+    }
+
+    private func protectionSection(_ window: VQProtectionWindow) -> some View {
+        Section {
+            VQProtectionCard(window: window)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+        }
+    }
 
     private var journeyTileSubtitle: String {
         let count = VQQuranDays.shared.daysThisMonth
@@ -91,9 +156,20 @@ struct VQQuranHomeView: View {
                             .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6))
                             .listRowBackground(Color.clear)
                     }
-                    // Before Sleep is time-bound, so while it is pending it comes first.
-                    if let nightKey, !night.isDone(nightKey: nightKey) { nightSection(nightKey) }
-                    if let fridayKey, !friday.isDone(fridayKey) { fridaySection(fridayKey) }
+                    // Time-bound Sunnah recitations come first while pending: the one closing soonest
+                    // as a card, any other as a line under it.
+                    let pending = pendingSunnah
+                    if let lead = pending.first { sunnahCard(lead) }
+                    if pending.count > 1 {
+                        Section {
+                            ForEach(pending.dropFirst(), id: \.self) { card in
+                                sunnahRow(card)
+                                    .listRowInsets(EdgeInsets(top: 3, leading: 0, bottom: 3, trailing: 0))
+                                    .listRowBackground(Color.clear)
+                                    .listRowSeparator(.hidden)
+                            }
+                        }
+                    }
                     if khatmah.activePlan != nil {
                         Section {
                             VQKhatmahHomeCard()
@@ -142,6 +218,7 @@ struct VQQuranHomeView: View {
                     // Done tonight: a single line below the reading cards.
                     if let nightKey, night.isDone(nightKey: nightKey) { nightSection(nightKey) }
                     if let fridayKey, friday.isDone(fridayKey) { fridaySection(fridayKey) }
+                    if let protectionWindow, protection.isDone(protectionWindow.key) { protectionSection(protectionWindow) }
                     if let entry = feed.todaysVerse {
                         Section {
                             VQDailyVerseCard(entry: entry, label: feed.todaysLabel)

@@ -90,6 +90,8 @@ enum VQRecitationCompletion: Equatable {
     case sleepDua
     /// "<Name> complete".
     case plain
+    /// "<Name> complete" with a closing line (a hadith and its source).
+    case line(String)
 }
 
 /// A routine as Video Mode plays it.
@@ -176,7 +178,7 @@ final class VQRecitationSession {
 
 /// Routine settings Video Mode can open from the step chip.
 enum VQRecitationSettings {
-    case beforeSleep
+    case beforeSleep, protection
 }
 
 // MARK: - Video Mode cards
@@ -235,6 +237,10 @@ struct VQRecitationCompletionCard: View {
                     Text("In Your name, O Allah, I die and I live.")
                         .font(.subheadline).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center).padding(.top, 4)
                     Text("Al-Bukhari 6324").font(.caption2).foregroundStyle(.white.opacity(0.5)).padding(.top, 4)
+                }
+                if case .line(let line) = routine.completion {
+                    Text(line)
+                        .font(.subheadline).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center).padding(.top, 12)
                 }
                 Button(action: onDone) {
                     Text("Done").font(.headline).frame(maxWidth: .infinity).frame(height: 48)

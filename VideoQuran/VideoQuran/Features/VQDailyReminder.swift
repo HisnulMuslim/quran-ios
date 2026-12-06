@@ -181,6 +181,11 @@ final class VQNotificationHandler: NSObject, UNUserNotificationCenterDelegate {
                 if id.hasPrefix(VQFriday.reminderPrefix + "kahf.") { VQFriday.shared.start(router: router) }
                 return
             }
+            if let period = VQProtection.period(fromReminderId: id) {
+                router.tab = .home
+                VQProtection.shared.start(period, router: router)
+                return
+            }
             if id.hasPrefix(VQNightRecitation.reminderPrefix) {
                 VQNightRecitation.shared.start(router: router)
                 return

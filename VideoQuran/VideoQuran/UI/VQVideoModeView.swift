@@ -157,6 +157,7 @@ struct VQVideoModeView: View {
                 case .translations: VQTranslationsSheet()
                 case .saveTag(let verses): VQSaveTagSheet(verses: verses)
                 case .recitationSettings(.beforeSleep): VQNightCustomizeSheet()
+                case .recitationSettings(.protection): VQProtectionCustomizeSheet()
                 }
             }
             .vqThemed()

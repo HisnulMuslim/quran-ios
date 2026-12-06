@@ -19,6 +19,7 @@ struct VQSettingsSheet: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var night = VQNightRecitation.shared
+    @ObservedObject private var protection = VQProtection.shared
     @ObservedObject private var reminder = VQDailyReminder.shared
     @ObservedObject private var downloads = VQAudioManager.shared
     @State private var cacheBytes: Int64?
@@ -91,6 +92,21 @@ struct VQSettingsSheet: View {
                     VQRouter.shared.sheet = .nightCustomize
                 } label: {
                     Label("Before Sleep Schedule & Reminder", systemImage: "clock").foregroundStyle(vq.textPrimary)
+                }
+            }
+            Toggle(isOn: $protection.isEnabled) {
+                Label {
+                    Text("Morning & Evening card")
+                    Text("Ayat al-Kursi & the three Quls · Fajr–Dhuhr, Asr–Isha")
+                        .font(.caption).foregroundStyle(vq.textSecondary)
+                } icon: { Image(systemName: "sunrise") }
+            }
+            if protection.isEnabled {
+                Button {
+                    dismiss()
+                    VQRouter.shared.sheet = .protectionCustomize
+                } label: {
+                    Label("Morning & Evening Recitations & Reminder", systemImage: "clock").foregroundStyle(vq.textPrimary)
                 }
             }
             Button {

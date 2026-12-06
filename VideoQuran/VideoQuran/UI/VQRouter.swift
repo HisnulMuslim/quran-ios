@@ -76,6 +76,7 @@ enum VQSheet: Identifiable {
     case khatmah
     case journal
     case nightCustomize
+    case protectionCustomize
     case audioManager
     case widgets
     /// The day's Reading Plan is done: "Alhamdulillah" and "Which ayah stayed with you?".
@@ -95,6 +96,7 @@ enum VQSheet: Identifiable {
         case .khatmah: "khatmah"
         case .journal: "journal"
         case .nightCustomize: "nightCustomize"
+        case .protectionCustomize: "protectionCustomize"
         case .audioManager: "audioManager"
         case .widgets: "widgets"
         case .dayComplete(let verses): "dayComplete-\(verses.first?.description ?? "")"

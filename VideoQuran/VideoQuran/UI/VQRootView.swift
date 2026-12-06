@@ -94,6 +94,9 @@ struct VQRootView: View {
             }
         }
         if env["VQ_NIGHT_PLAY"] == "1" { VQNightRecitation.shared.start(router: router) }
+        if let period = env["VQ_PROTECTION_PLAY"].flatMap(VQProtectionPeriod.init(rawValue:)) {
+            VQProtection.shared.start(period, router: router)
+        }
         switch env["VQ_SHEET"] {
         case "saved": router.sheet = .saved
         case "jump": router.sheet = .jump(nil)
@@ -103,6 +106,7 @@ struct VQRootView: View {
         case "khatmah": router.sheet = .khatmah
         case "journal": router.sheet = .journal
         case "night": router.sheet = .nightCustomize
+        case "protection": router.sheet = .protectionCustomize
         case "audio": router.sheet = .audioManager
         case "widgets": router.sheet = .widgets
         case "prayers": router.openPrayerTimes()
@@ -180,6 +184,8 @@ struct VQSheetContent: View {
                 VQJournalSheet()
             case .nightCustomize:
                 VQNightCustomizeSheet()
+            case .protectionCustomize:
+                VQProtectionCustomizeSheet()
             case .audioManager:
                 VQAudioManagerSheet()
             case .widgets:
