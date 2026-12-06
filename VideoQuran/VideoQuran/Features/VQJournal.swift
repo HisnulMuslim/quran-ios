@@ -69,6 +69,7 @@ struct VQJournalSheet: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { proxy in
             TimelineView(.periodic(from: .now, by: 5)) { _ in
                 List {
                     Section {
@@ -102,6 +103,7 @@ struct VQJournalSheet: View {
                     .listRowBackground(vq.card)
 
                     VQMonthlyRecapSection()
+                        .id("recap")
                         .listRowBackground(vq.card)
 
                     Section("Khatmah Path") { khatmahPath }
@@ -109,6 +111,7 @@ struct VQJournalSheet: View {
 
                     Section {
                         surahMap
+                            .id("surahMap")
                     } header: {
                         Text("Surah Map · \(days.surahsEver.count) of 114")
                     } footer: {
@@ -159,6 +162,15 @@ struct VQJournalSheet: View {
                 }
                 .scrollContentBackground(.hidden)
                 .background(vq.background)
+            }
+            #if DEBUG
+            // `-vqJournalScroll recap|surahMap` (launch argument) scrolls there, for screenshots.
+            .task {
+                guard let target = UserDefaults.standard.string(forKey: "vqJournalScroll") else { return }
+                try? await Task.sleep(for: .seconds(1.5))
+                withAnimation { proxy.scrollTo(target, anchor: .top) }
+            }
+            #endif
             }
             .navigationTitle("My Qur’an Journey")
             .navigationBarTitleDisplayMode(.inline)
@@ -229,16 +241,26 @@ struct VQJournalSheet: View {
         }
     }
 
+    /// A plain Grid: a lazy grid inside a List row loops its self-sizing (and crashes).
     private var surahMap: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 10), spacing: 4) {
-            ForEach(1 ... 114, id: \.self) { sura in
-                let lit = days.surahsEver.contains(sura)
-                Text("\(sura)")
-                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                    .frame(maxWidth: .infinity, minHeight: 24)
-                    .foregroundStyle(lit ? hex(0x07221C) : vq.textSecondary)
-                    .background(lit ? vqGold : vq.pillBg, in: RoundedRectangle(cornerRadius: 5))
-                    .accessibilityLabel("\(VQSurahNames.english(sura)): \(lit ? "read" : "not yet")")
+        Grid(horizontalSpacing: 4, verticalSpacing: 4) {
+            ForEach(0 ..< 12, id: \.self) { row in
+                GridRow {
+                    ForEach(1 ... 10, id: \.self) { column in
+                        let sura = row * 10 + column
+                        if sura <= 114 {
+                            let lit = days.surahsEver.contains(sura)
+                            Text("\(sura)")
+                                .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                                .frame(maxWidth: .infinity, minHeight: 24)
+                                .foregroundStyle(lit ? hex(0x07221C) : vq.textSecondary)
+                                .background(lit ? vqGold : vq.pillBg, in: RoundedRectangle(cornerRadius: 5))
+                                .accessibilityLabel("\(VQSurahNames.english(sura)): \(lit ? "read" : "not yet")")
+                        } else {
+                            Color.clear.frame(height: 24)
+                        }
+                    }
+                }
             }
         }
         .padding(.vertical, 4)
