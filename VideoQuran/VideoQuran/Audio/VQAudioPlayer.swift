@@ -68,6 +68,7 @@ final class VQAudioPlayer: ObservableObject {
         case paused
 
         var isActive: Bool { self != .idle }
+        var isLoading: Bool { if case .loading = self { true } else { false } }
     }
 
     @Published private(set) var phase: Phase = .idle {

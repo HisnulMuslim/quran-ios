@@ -139,8 +139,10 @@ struct VQVideoModeView: View {
             guard !Task.isCancelled else { return }
             withAnimation { autoHidden = true; fullscreen = true }
         }
-        .onChange(of: player.phase == .playing && !controlsHeld) { _, keepHidden in
-            // Paused (or a sheet/card opened) while auto-hidden: bring the controls back.
+        .onChange(of: (player.phase == .playing || player.phase.isLoading) && !controlsHeld) { _, keepHidden in
+            // Paused, stopped (or a sheet/card opened) while auto-hidden: bring the controls back. Loading
+            // the next ayah's audio (a skip past the range, a repeat loop, the next Before Sleep step) is
+            // not a pause, so the controls stay hidden through it.
             if !keepHidden, autoHidden { withAnimation { autoHidden = false; fullscreen = false } }
         }
         .onChange(of: fullscreen) { _, isFull in if !isFull { autoHidden = false } }
