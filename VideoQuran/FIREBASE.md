@@ -39,7 +39,7 @@ Messaging → New campaign → Firebase Notification messages.
 | `home` | — | Today |
 | `quran` | — | Quran tab |
 | `surah` | `surah`, `ayah` | Reader at that ayah |
-| `preview` | `surah`, `ayah`, `end_ayah`, `qari_id`, `background_id` | Video Mode |
+| `preview` | `surah`, `ayah`, `end_ayah`, `qari_id`, `background_id` | For You on that reel (pinned first with that reciter and background if not in the feed) |
 | `share_video` / `share_image` | same as preview | Share studio |
 | `plan` | — | Reading Plan (no plan yet → the plan survey) |
 | `prayer_times` | — | Prayer Times |

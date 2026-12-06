@@ -135,6 +135,8 @@ final class VQRouter: ObservableObject {
     /// The reader turns to this page (Next Block from the completion sheet).
     @Published var readerJumpPage: Int?
     @Published var videoMode: VQVideoModeRequest?
+    /// Android pendingPreviewLaunch: For You opens on this reel (push `preview`).
+    @Published var forYouLaunch: VQVerseEntry?
     @Published var toast: String?
     /// Optional button on the current toast (e.g. "Undo"); such toasts stay up longer and take taps.
     @Published private(set) var toastAction: VQToastAction?
@@ -166,6 +168,15 @@ final class VQRouter: ObservableObject {
         videoMode = nil
         homePath = []
         showPrayerTimes = true
+    }
+
+    /// Android openEntryInPreview: the For You tab, on `entry` (pinned first if it is not in the feed).
+    func openInForYou(_ entry: VQVerseEntry) {
+        sheet = nil
+        videoMode = nil
+        showPrayerTimes = false
+        forYouLaunch = entry
+        tab = .forYou
     }
 
     func openVideoMode(_ request: VQVideoModeRequest) {

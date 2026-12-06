@@ -11,7 +11,7 @@
 //  | home                         | —                                                 | Today |
 //  | quran                        | —                                                 | Quran tab (surah index) |
 //  | surah                        | surah, ayah                                       | the reader at that ayah |
-//  | preview                      | surah, ayah, end_ayah, qari_id, background_id     | Video Mode on those ayahs |
+//  | preview                      | surah, ayah, end_ayah, qari_id, background_id     | For You on that reel |
 //  | share_video / share_image    | same as preview                                   | the share studio |
 //  | plan                         | —                                                 | Reading Plan (a new user lands on the survey) |
 //  | prayer_times                 | —                                                 | Prayer Times |
@@ -49,13 +49,14 @@ enum VQPush {
             let start = max(int(userInfo, "ayah") ?? 1, 1)
             let end = max(int(userInfo, "end_ayah") ?? start, start)
             let verses = VQQuranRepository.shared.verses(sura: sura, from: start, to: end)
-            guard let first = verses.first else { return }
+            guard !verses.isEmpty else { return }
             let qari = int(userInfo, "qari_id").flatMap { $0 >= 0 ? $0 : nil }
             let background = string(userInfo, "background_id")
             switch target {
             case "share_video": VQShare.present(verses: verses, asVideo: true, reciterId: qari, backgroundId: background)
             case "share_image": VQShare.present(verses: verses, asVideo: false, backgroundId: background)
-            default: router.openVideoMode(VQVideoModeRequest(start: first, range: verses))
+            default:
+                router.openInForYou(VQVerseEntry(sura: sura, startAyah: start, endAyah: end, tag: nil, backgroundId: background, qariId: qari))
             }
         case "plan", "ramadan":
             router.tab = .home

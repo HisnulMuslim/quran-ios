@@ -50,7 +50,7 @@ final class VQAppDelegate: NSObject, UIApplicationDelegate {
         let env = ProcessInfo.processInfo.environment
         if let target = env["VQ_PUSH_TARGET"] {
             var info: [AnyHashable: Any] = ["target": target]
-            for (key, name) in [("title", "VQ_PUSH_TITLE"), ("message", "VQ_PUSH_MESSAGE"), ("surah", "VQ_PUSH_SURAH"), ("ayah", "VQ_PUSH_AYAH"), ("url", "VQ_PUSH_URL")] {
+            for (key, name) in [("title", "VQ_PUSH_TITLE"), ("message", "VQ_PUSH_MESSAGE"), ("surah", "VQ_PUSH_SURAH"), ("ayah", "VQ_PUSH_AYAH"), ("end_ayah", "VQ_PUSH_END_AYAH"), ("qari_id", "VQ_PUSH_QARI_ID"), ("background_id", "VQ_PUSH_BACKGROUND_ID"), ("url", "VQ_PUSH_URL")] {
                 if let value = env[name] { info[key] = value }
             }
             Task { @MainActor in

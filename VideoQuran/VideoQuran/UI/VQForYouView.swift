@@ -23,7 +23,33 @@ struct VQForYouView: View {
     private static var midAyahHintShownThisLaunch = false
     private static let midAyahHintKey = "vq.feedMidAyahHintShownAt"
 
-    private var entries: [VQVerseEntry] { feed.previewEntries(topic: topic) }
+    /// Android injectedLaunchEntry: a pushed reel that is not in the feed, pinned first (All only).
+    @State private var injected: VQVerseEntry?
+
+    private var entries: [VQVerseEntry] {
+        let list = feed.previewEntries(topic: topic)
+        guard topic == .all, let injected, Self.index(of: injected, in: list) == nil else { return list }
+        return [injected] + list
+    }
+
+    /// Android ForYouReelsCatalog.findEntryIndex: same surah and ayah range.
+    private static func index(of target: VQVerseEntry, in list: [VQVerseEntry]) -> Int? {
+        list.firstIndex { $0.sura == target.sura && $0.startAyah == target.startAyah && $0.endAyah == target.endAyah }
+    }
+
+    /// Android PreviewTabScreen pendingLaunchTarget: switch to All, then scroll to (or pin) the reel.
+    private func consumeLaunch() {
+        guard let target = router.forYouLaunch else { return }
+        router.forYouLaunch = nil
+        topic = .all
+        let list = feed.previewEntries(topic: .all)
+        if let index = Self.index(of: target, in: list) {
+            activeId = list[index].id
+        } else {
+            injected = target
+            activeId = target.id
+        }
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -44,13 +70,20 @@ struct VQForYouView: View {
             .scrollPosition(id: $activeId, anchor: .top)
             .scrollIndicators(.hidden)
             .ignoresSafeArea(edges: .top)
+            // A pinned (pushed) reel is prepended: start a fresh pager on it instead of shifting
+            // the current one, which would leave it between reels.
+            .id(injected?.id ?? "feed")
 
             topBar
         }
         .preferredColorScheme(.dark)
         .onAppear {
+            consumeLaunch()
             if activeId == nil { activeId = entries.first?.id }
             playActive()
+        }
+        .onChange(of: router.forYouLaunch) { _, launch in
+            if launch != nil { consumeLaunch() }
         }
         .onDisappear { player.stop() }
         .onChange(of: activeId) { _, _ in
