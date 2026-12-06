@@ -259,3 +259,42 @@ struct VQPrayerTimesHomeRow: View {
         .accessibilityAddTraits(.isButton)
     }
 }
+
+/// Today's header (Android TodayHeaderLine): the weekday with the Hijri date and city, and the next
+/// prayer with its countdown. Plain text, no card; the Home list wraps it in a Prayer Times button.
+struct VQTodayHeaderLine: View {
+    @Environment(\.vq) private var vq
+    @ObservedObject private var khatmah = VQKhatmahStore.shared
+
+    var body: some View {
+        TimelineView(.everyMinute) { context in
+            line(now: context.date)
+        }
+    }
+
+    private func line(now: Date) -> some View {
+        let state = VQPrayerTimesState.make(VQWidgetBridge.shared.makeSnapshot(now: now), at: now)
+        let current = state.rows.first { $0.status == .now }
+        let shown = current ?? state.next
+        let minutes = max(0, Int(shown.date.timeIntervalSince(now) / 60))
+        let when = current != nil ? "Now"
+            : minutes < 60 ? "in \(max(minutes, 1)) min"
+            : "in \(minutes / 60)h \(String(format: "%02d", minutes % 60))m"
+        let mint = vq.isDark ? hex(0x6FD3B8) : hex(0x0E7A5F)
+        let weekday = now.formatted(.dateTime.weekday(.wide))
+        return HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(weekday) · \(state.hijri.label) · \(state.cityName)")
+                    .font(.caption).foregroundStyle(vq.textSecondary).lineLimit(1)
+                Text("\(shown.kind.title) · \(shown.date.formatted(date: .omitted, time: .shortened)) · \(when)")
+                    .font(.headline).foregroundStyle(vq.textPrimary).lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            Image(systemName: "clock").foregroundStyle(mint)
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(mint)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens Prayer Times")
+    }
+}

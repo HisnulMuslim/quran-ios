@@ -45,6 +45,11 @@ struct VQQuranHomeView: View {
 
     private var fridayKey: String? { friday.visibleFridayKey(now: clock) }
 
+    private var journeyTileSubtitle: String {
+        let count = VQQuranDays.shared.daysThisMonth
+        return count == 0 ? "Starts with a single ayah" : "\(count) day\(count == 1 ? "" : "s") this month"
+    }
+
     private func fridaySection(_ key: String) -> some View {
         Section {
             VQFridayCard(fridayKey: key)
@@ -73,6 +78,13 @@ struct VQQuranHomeView: View {
                 } else if mode == .quran {
                     surahIndex
                 } else {
+                    // Today's header: the day, the Hijri date and the next prayer (opens Prayer Times).
+                    Section {
+                        Button { router.openPrayerTimes() } label: { VQTodayHeaderLine() }
+                            .buttonStyle(.plain)
+                            .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6))
+                            .listRowBackground(Color.clear)
+                    }
                     // Before Sleep is time-bound, so while it is pending it comes first.
                     if let nightKey, !night.isDone(nightKey: nightKey) { nightSection(nightKey) }
                     if let fridayKey, !friday.isDone(fridayKey) { fridaySection(fridayKey) }
@@ -82,59 +94,41 @@ struct VQQuranHomeView: View {
                                 .listRowInsets(EdgeInsets())
                                 .listRowBackground(Color.clear)
                         }
-                        if let page = continueElsewherePage {
-                            Section {
-                                NavigationLink(value: VQReaderTarget(page: page)) {
-                                    VQContinueReadingRow(page: page)
-                                }
-                                .listRowBackground(vq.card)
-                            }
-                        }
-                    } else if settings.hasLastRead {
-                        Section {
-                            NavigationLink(value: VQReaderTarget(page: settings.lastReadPage)) {
-                                VQContinueReadingRow(page: settings.lastReadPage)
-                            }
-                            .listRowBackground(vq.card)
-                        } footer: {
-                            VQCommunityLine()
-                        }
                     }
+                    // The Read card carries Continue Reading: always without a plan; with one, only
+                    // for a page read outside it, since the plan card resumes the plan itself.
                     Section {
-                        VQReadQuranCard()
+                        VQReadQuranCard(continuePage: khatmah.activePlan != nil ? continueElsewherePage : (settings.hasLastRead ? settings.lastReadPage : nil))
                             .listRowInsets(EdgeInsets())
                             .listRowBackground(Color.clear)
+                    } footer: {
+                        if khatmah.activePlan == nil { VQCommunityLine() }
                     }
-                    Section {
-                        Button { router.openPrayerTimes() } label: {
-                            HStack {
-                                VQPrayerTimesHomeRow()
-                                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
-                                    .foregroundStyle(vq.textSecondary).accessibilityHidden(true)
-                            }
-                        }
-                        .listRowBackground(vq.card)
-                    }
-                    Section {
-                        Button { router.sheet = .journal } label: {
-                            VQJourneyHomeRow(showWeek: khatmah.activePlan == nil)
-                        }
-                        .listRowBackground(vq.card)
-                    }
-                    if !saved.items.isEmpty {
+                    // Journey, with Saved & Tags beside it once anything is saved.
+                    if saved.items.isEmpty {
                         Section {
-                            Button { router.sheet = .saved } label: {
-                                Label {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Saved & Tags").font(.subheadline.weight(.semibold)).foregroundStyle(vq.textPrimary)
-                                        Text(saved.items.count == 1 ? "1 saved verse" : "\(saved.items.count) saved verses")
-                                            .font(.caption).foregroundStyle(vq.textSecondary)
-                                    }
-                                } icon: {
-                                    Image(systemName: "bookmark.fill").foregroundStyle(vq.isDark ? vq.textPrimary : vq.accent)
-                                }
+                            Button { router.sheet = .journal } label: {
+                                VQJourneyHomeRow(showWeek: khatmah.activePlan == nil)
                             }
                             .listRowBackground(vq.card)
+                        }
+                    } else {
+                        Section {
+                            HStack(spacing: 8) {
+                                Button { router.sheet = .journal } label: {
+                                    VQHomeTile(icon: "map.fill", title: "My Qur’an Journey", subtitle: journeyTileSubtitle)
+                                }
+                                Button { router.sheet = .saved } label: {
+                                    VQHomeTile(
+                                        icon: "bookmark.fill", title: "Saved & Tags",
+                                        subtitle: saved.items.count == 1 ? "1 saved verse" : "\(saved.items.count) saved verses"
+                                    )
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
                         }
                     }
                     // Done tonight: a single line below the reading cards.
@@ -336,84 +330,95 @@ struct VQSearchSuggestions: View {
 
 // MARK: - Read the Qur'an
 
-/// Android ReadQuranHomeCard: the way from Today into the full index (Quran tab) and Jump to Ayah.
+/// Android ReadQuranHomeCard: the way into the Qur'an from Today. With a last-read page it leads
+/// with Continue Reading; Browse Surahs opens the Quran tab, Jump to Ayah the jump sheet.
 struct VQReadQuranCard: View {
+    let continuePage: Int?
     @EnvironmentObject private var router: VQRouter
     @Environment(\.vq) private var vq
+
+    private var continueReference: String? {
+        guard let continuePage else { return nil }
+        let pages = VQContainer.quran.pages
+        let info = pages[min(max(continuePage, 1), pages.count) - 1]
+        return "\(info.firstVerse.vqReference) · Juz' \(info.startJuz.juzNumber)"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
                 Image(systemName: "book.pages.fill")
                     .font(.title3)
-                    .foregroundStyle(vq.isDark ? vq.textPrimary : vq.accent)
+                    .foregroundStyle(vq.isDark ? vqGold : vq.accent)
                     .frame(width: 40, height: 40)
                     .background(vq.pillBg, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Read the Qur'an").font(.headline).foregroundStyle(vq.textPrimary)
-                    Text("114 surahs · 30 juz' · 604 pages").font(.caption).foregroundStyle(vq.textSecondary)
+                    if let continueReference {
+                        Text("CONTINUE READING")
+                            .font(.caption2.weight(.bold)).tracking(0.8)
+                            .foregroundStyle(vq.isDark ? vq.textPrimary : vq.accent)
+                        Text(continueReference).font(.headline).foregroundStyle(vq.textPrimary).lineLimit(1)
+                    } else {
+                        Text("Read the Qur'an").font(.headline).foregroundStyle(vq.textPrimary)
+                        Text("114 surahs · 30 juz' · 604 pages").font(.caption).foregroundStyle(vq.textSecondary)
+                    }
                 }
             }
-            HStack(spacing: 8) {
-                Button { router.tab = .quran } label: {
-                    Text("Browse Surahs")
-                        .font(.subheadline.weight(.bold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 11)
-                        .foregroundStyle(vq.onAccentFill)
-                        .background(vq.accentFill, in: RoundedRectangle(cornerRadius: 12))
+            if let continuePage {
+                button("Resume", filled: true, expand: true) { router.openReader(VQReaderTarget(page: continuePage)) }
+                HStack(spacing: 8) {
+                    button("Browse Surahs", filled: false, expand: true) { router.tab = .quran }
+                    button("Jump to Ayah", filled: false, expand: true) { router.sheet = .jump(nil) }
                 }
-                .buttonStyle(.plain)
-                Button { router.sheet = .jump(nil) } label: {
-                    Text("Jump to Ayah")
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 16).padding(.vertical, 11)
-                        .foregroundStyle(vq.textPrimary)
-                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(vq.stroke, lineWidth: 1))
+            } else {
+                HStack(spacing: 8) {
+                    button("Browse Surahs", filled: true, expand: true) { router.tab = .quran }
+                    button("Jump to Ayah", filled: false, expand: false) { router.sheet = .jump(nil) }
                 }
-                .buttonStyle(.plain)
             }
         }
         .padding(14)
         .background(vq.card, in: RoundedRectangle(cornerRadius: 16))
     }
+
+    private func button(_ title: String, filled: Bool, expand: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(filled ? .bold : .semibold))
+                .lineLimit(1)
+                .frame(maxWidth: expand ? .infinity : nil)
+                .padding(.horizontal, 16).padding(.vertical, 11)
+                .foregroundStyle(filled ? vq.onAccentFill : vq.textPrimary)
+                .background(filled ? vq.accentFill : .clear, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(filled ? .clear : vq.stroke, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
 }
 
-// MARK: - Continue Reading
-
-/// Android "CONTINUE READING · Al-Isra • 17:1 · Juz' 15" row.
-struct VQContinueReadingRow: View {
-    let page: Int
+/// Half-width Today tile (Journey, Saved & Tags).
+struct VQHomeTile: View {
+    let icon: String
+    let title: String
+    let subtitle: String
     @Environment(\.vq) private var vq
 
-    /// Android goldAccent: emerald in light, off-white in dark.
-    private var accent: Color { vq.isDark ? vq.textPrimary : vq.accent }
-
-    private var subtitle: String {
-        let pages = VQContainer.quran.pages
-        let info = pages[min(max(page, 1), pages.count) - 1]
-        return "\(info.firstVerse.vqReference) · Juz' \(info.startJuz.juzNumber)"
-    }
-
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("CONTINUE READING")
-                    .font(.caption2.weight(.bold)).tracking(0.8)
-                    .foregroundStyle(accent)
-                Text(subtitle)
-                    .font(.subheadline.weight(.bold)).foregroundStyle(vq.textPrimary)
-                    .lineLimit(1)
-            }
-            Spacer()
-            Image(systemName: "arrow.up.right").foregroundStyle(accent).font(.subheadline.weight(.semibold))
+        VStack(alignment: .leading, spacing: 6) {
+            Image(systemName: icon).foregroundStyle(vq.isDark ? vqGold : hex(0x8A6A1F)).accessibilityHidden(true)
+            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(vq.textPrimary).lineLimit(1)
+            Text(subtitle).font(.caption).foregroundStyle(vq.textSecondary).lineLimit(2)
+            Spacer(minLength: 0)
         }
-        .padding(.vertical, 2)
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(vq.card, in: RoundedRectangle(cornerRadius: 12))
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Continue Reading, \(subtitle)")
     }
 }
+
 
 // MARK: - Juz index
 

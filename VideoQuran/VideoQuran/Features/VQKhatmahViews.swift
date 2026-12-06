@@ -99,6 +99,10 @@ struct VQKhatmahHomeCard: View {
     private func motivation(_ day: VQKhatmahDay, now: Date) -> some View {
         let _ = hasanat.isReady // refresh once letter counts load
         VStack(alignment: .leading, spacing: 4) {
+            if let intention = VQPlanIntention.get(store.activePlanId) {
+                Text("“\(intention)” · your intention")
+                    .font(.caption).italic().foregroundStyle(vq.textSecondary).lineLimit(2)
+            }
             if let milestone = VQMilestones.line(for: day) {
                 Label(milestone, systemImage: "flag.checkered")
                     .font(.caption.weight(.semibold)).foregroundStyle(vq.isDark ? vqGold : hex(0x8A6A1F))
@@ -152,7 +156,7 @@ struct VQKhatmahSheet: View {
         NavigationStack(path: $path) {
             Group {
                 if store.plans.isEmpty {
-                    VQKhatmahSetupForm(isFirst: true) { path = [] }
+                    VQNewPlanFlow(isFirst: true) { path = [] }
                 } else {
                     List {
                         Section {
@@ -209,7 +213,7 @@ struct VQKhatmahSheet: View {
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .newPlan:
-                    VQKhatmahSetupForm(isFirst: false) {
+                    VQNewPlanFlow(isFirst: false) {
                         path = []
                         tab = .today
                     }
@@ -224,6 +228,12 @@ struct VQKhatmahSheet: View {
         }
         .tint(vq.isDark ? hex(0x6FD3B8) : vq.accent)
         .presentationDetents([.large])
+        #if DEBUG
+        // Simulator hook: VQ_KHATMAH_NEW=1 opens New Plan (the survey) even when plans exist.
+        .onAppear {
+            if ProcessInfo.processInfo.environment["VQ_KHATMAH_NEW"] != nil, !store.plans.isEmpty { path = [.newPlan] }
+        }
+        #endif
     }
 
     private func read(_ page: Int) {
@@ -488,6 +498,10 @@ private struct VQKhatmahPlansSections: View {
 
 struct VQKhatmahSetupForm: View {
     let isFirst: Bool
+    /// The survey's suggestion ("Adjust details"); nil for "Set it up myself".
+    var prefill: VQPlanSurveyResult?
+    /// The intention written in the survey, saved with the plan.
+    var intention = ""
     let onCreated: () -> Void
 
     @ObservedObject private var store = VQKhatmahStore.shared
@@ -583,6 +597,7 @@ struct VQKhatmahSetupForm: View {
             Section {
                 Button {
                     store.createPlan(pace: pace, style: style, startPage: startPage, name: name, targetEndDateKey: pace == .targetDate ? targetKey : "")
+                    VQPlanIntention.set(store.activePlanId, intention)
                     onCreated()
                 } label: {
                     Text("Start Reading Plan").fontWeight(.semibold).frame(maxWidth: .infinity)
@@ -596,6 +611,12 @@ struct VQKhatmahSetupForm: View {
         .background(vq.background)
         .navigationTitle(isFirst ? "Reading Plan" : "New Reading Plan")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            guard let prefill else { return }
+            pace = prefill.pace
+            style = prefill.style
+            if prefill.pace == .targetDate, let date = VQKhatmahEngine.date(fromKey: prefill.targetEndDateKey) { target = date }
+        }
     }
 }
 

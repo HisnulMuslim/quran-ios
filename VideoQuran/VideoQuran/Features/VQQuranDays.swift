@@ -228,6 +228,12 @@ struct VQDayCompleteSheet: View {
                         VQWeekDots().padding(.top, 4)
                         Text(VQQuranDays.consistencyHadith).font(.caption).foregroundStyle(vq.textSecondary)
                             .multilineTextAlignment(.center).padding(.top, 4)
+                        // The intention written before the plan, shown back on the day's finish.
+                        if let intention = VQPlanIntention.active {
+                            Text("You started this: “\(intention)”")
+                                .font(.subheadline).italic().foregroundStyle(vq.isDark ? vqGold : hex(0x8A6A1F))
+                                .multilineTextAlignment(.center)
+                        }
                     }
                     .frame(maxWidth: .infinity)
                 }
