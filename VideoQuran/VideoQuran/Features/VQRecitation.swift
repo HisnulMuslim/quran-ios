@@ -146,6 +146,14 @@ struct VQRecitationStep: Equatable {
 }
 
 enum VQRecitationEngine {
+    /// About 6 seconds an ayah (at least 25 a range, for long ayat like Al-Kursi), plus the pauses,
+    /// for every round. Android: ReelsRecitationEngine.estimateMinutes.
+    static func estimateMinutes(segments: [VQRecitationSegment], repeats: Int, pauseSeconds: Int) -> Int {
+        let round = segments.reduce(0) { $0 + max(25, ($1.endAyah - $1.startAyah + 1) * 6) }
+        let seconds = VQRecitationItem.oddRepeats(repeats) * (round + pauseSeconds)
+        return max(1, Int((Double(seconds) / 60).rounded(.up)))
+    }
+
     /// Expands items into play steps in order, repeating each item's segments `repeats` times with its
     /// pause after every round but the last (or after every round with `pauseAfterLast`).
     static func playlist(_ items: [VQRecitationItem]) -> [VQRecitationStep] {
@@ -220,6 +228,8 @@ final class VQRecitationSession {
 /// Routine settings Video Mode can open from the step chip.
 enum VQRecitationSettings {
     case beforeSleep, protection, ruqyah
+    /// One of My routines, by id.
+    case custom(String)
 }
 
 // MARK: - Video Mode cards

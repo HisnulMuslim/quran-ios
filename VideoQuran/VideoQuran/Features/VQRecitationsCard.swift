@@ -3,7 +3,8 @@
 //  VideoQuran
 //
 //  The Recitations card on Today (Android RecitationsHomeCard): every recitation routine in one
-//  place, to play any time (Ruqyah only lives here). Tapping a row opens its settings; Play starts it.
+//  place, to play any time (Ruqyah and My routines only live here). Tapping a row opens its settings;
+//  Play starts it.
 //
 
 import SwiftUI
@@ -12,6 +13,7 @@ struct VQRecitationsCard: View {
     @ObservedObject private var night = VQNightRecitation.shared
     @ObservedObject private var protection = VQProtection.shared
     @ObservedObject private var ruqyah = VQRuqyah.shared
+    @ObservedObject private var custom = VQCustomRoutines.shared
     @EnvironmentObject private var router: VQRouter
     @Environment(\.vq) private var vq
 
@@ -46,6 +48,32 @@ struct VQRecitationsCard: View {
                 settings: { router.sheet = .ruqyah },
                 play: { ruqyah.start(router: router) }
             )
+            ForEach(custom.routines) { routine in
+                Divider().padding(.leading, 56)
+                row(
+                    icon: "list.bullet.rectangle.fill", title: routine.name,
+                    subtitle: "\(count(routine.items.count)) · ~\(routine.minutes) min",
+                    settings: { router.sheet = .customRoutine(routine.id) },
+                    play: { custom.start(routine.id, router: router) }
+                )
+            }
+            Divider().padding(.leading, 56)
+            Button { router.sheet = .customRoutine(nil) } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "plus")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(gold)
+                        .frame(width: 32, height: 32)
+                        .background(gold.opacity(0.12), in: Circle())
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("New routine").font(.subheadline.weight(.semibold)).foregroundStyle(vq.textPrimary)
+                        Text("Copy a preset or pick your own surah ranges").font(.caption).foregroundStyle(vq.textSecondary).lineLimit(1)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
         .padding(.bottom, 4)
         .background(vq.card, in: RoundedRectangle(cornerRadius: 16))

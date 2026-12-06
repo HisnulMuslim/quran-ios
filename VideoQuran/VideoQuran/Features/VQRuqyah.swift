@@ -176,9 +176,7 @@ final class VQRuqyah: ObservableObject {
     /// About 6 seconds an ayah (at least 25 a range, for long ayat like Al-Kursi), plus the pauses.
     static func minutes(_ entry: VQRuqyahEntry) -> Int {
         guard let ayat = entry.ayat else { return 0 }
-        let round = ayat.segments.reduce(0) { $0 + max(25, ($1.endAyah - $1.startAyah + 1) * 6) }
-        let seconds = entry.repeats * (round + entry.pause.recitationPause.seconds)
-        return max(1, Int((Double(seconds) / 60).rounded(.up)))
+        return VQRecitationEngine.estimateMinutes(segments: ayat.segments, repeats: entry.repeats, pauseSeconds: entry.pause.recitationPause.seconds)
     }
 
     var totalMinutes: Int { entries.reduce(0) { $0 + Self.minutes($1) } }

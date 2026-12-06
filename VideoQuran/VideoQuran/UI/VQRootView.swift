@@ -95,6 +95,12 @@ struct VQRootView: View {
         }
         if env["VQ_NIGHT_PLAY"] == "1" { VQNightRecitation.shared.start(router: router) }
         if env["VQ_RUQYAH_PLAY"] == "1" { VQRuqyah.shared.start(router: router) }
+        // VQ_HIFZ=67:1-5 → reader with Learning & Hifz Repeat on that range.
+        if let spec = env["VQ_HIFZ"]?.split(whereSeparator: { ":-".contains($0) }).compactMap({ Int($0) }), spec.count == 3,
+           let start = VQQuranRepository.shared.verse(sura: spec[0], ayah: spec[1]),
+           let end = VQQuranRepository.shared.verse(sura: spec[0], ayah: spec[2]) {
+            router.practiceHifz(start.array(to: end))
+        }
         if let period = env["VQ_PROTECTION_PLAY"].flatMap(VQProtectionPeriod.init(rawValue:)) {
             VQProtection.shared.start(period, router: router)
         }
@@ -109,6 +115,7 @@ struct VQRootView: View {
         case "night": router.sheet = .nightCustomize
         case "protection": router.sheet = .protectionCustomize
         case "ruqyah": router.sheet = .ruqyah
+        case "routine": router.sheet = .customRoutine(nil)
         case "audio": router.sheet = .audioManager
         case "widgets": router.sheet = .widgets
         case "prayers": router.openPrayerTimes()
@@ -190,6 +197,8 @@ struct VQSheetContent: View {
                 VQProtectionCustomizeSheet()
             case .ruqyah:
                 VQRuqyahSheet()
+            case .customRoutine(let id):
+                VQCustomRoutineSheet(routineId: id)
             case .audioManager:
                 VQAudioManagerSheet()
             case .widgets:

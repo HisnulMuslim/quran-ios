@@ -164,6 +164,7 @@ struct VQVideoModeView: View {
                 case .recitationSettings(.beforeSleep): VQNightCustomizeSheet()
                 case .recitationSettings(.protection): VQProtectionCustomizeSheet()
                 case .recitationSettings(.ruqyah): VQRuqyahSheet()
+                case let .recitationSettings(.custom(id)): VQCustomRoutineSheet(routineId: id)
                 }
             }
             .vqThemed()

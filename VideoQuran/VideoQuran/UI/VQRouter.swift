@@ -20,6 +20,10 @@ enum VQTab: Hashable {
 struct VQReaderTarget: Hashable {
     let page: Int
     let highlight: AyahNumber?
+    /// Last ayah of a selected range (a routine's range sent to Hifz practice).
+    var highlightEnd: AyahNumber?
+    /// Open Learning & Hifz Repeat on the selection once the page shows.
+    var openHifz = false
 
     init(page: Int) {
         self.page = page
@@ -29,6 +33,14 @@ struct VQReaderTarget: Hashable {
     init(verse: AyahNumber, select: Bool = false) {
         page = verse.page.pageNumber
         highlight = select ? verse : nil
+    }
+
+    /// The range selected, with Learning & Hifz Repeat opening on it.
+    init(hifz verses: [AyahNumber]) {
+        page = verses.first?.page.pageNumber ?? 1
+        highlight = verses.first
+        highlightEnd = verses.count > 1 ? verses.last : nil
+        openHifz = true
     }
 }
 
@@ -78,6 +90,8 @@ enum VQSheet: Identifiable {
     case nightCustomize
     case protectionCustomize
     case ruqyah
+    /// My routines editor; nil = new routine.
+    case customRoutine(String?)
     case audioManager
     case widgets
     /// The day's Reading Plan is done: "Alhamdulillah" and "Which ayah stayed with you?".
@@ -99,6 +113,7 @@ enum VQSheet: Identifiable {
         case .nightCustomize: "nightCustomize"
         case .protectionCustomize: "protectionCustomize"
         case .ruqyah: "ruqyah"
+        case .customRoutine(let id): "customRoutine-\(id ?? "new")"
         case .audioManager: "audioManager"
         case .widgets: "widgets"
         case .dayComplete(let verses): "dayComplete-\(verses.first?.description ?? "")"
@@ -158,6 +173,13 @@ final class VQRouter: ObservableObject {
             if let current = homePath.last, current.page == target.page, target.highlight == nil { return }
             homePath = [target]
         }
+    }
+
+    /// Practice a routine's range in the reader with Learning & Hifz Repeat.
+    func practiceHifz(_ verses: [AyahNumber]) {
+        guard !verses.isEmpty else { return }
+        videoMode = nil
+        openReader(VQReaderTarget(hifz: verses))
     }
 
     func openReader(sura: Int, ayah: Int = 1, select: Bool = false) {

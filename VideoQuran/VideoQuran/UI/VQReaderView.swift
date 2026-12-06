@@ -30,6 +30,8 @@ struct VQReaderView: View {
     @State private var footnote: String?
     @State private var pageAyahs: [Int: [VQAyah]] = [:]
     @State private var showLearning = false
+    /// The Hifz practice sheet a routine asked for opens once, not on every return to the page.
+    @State private var hifzOpened = false
     @ObservedObject private var khatmah = VQKhatmahStore.shared
     /// Android dismissedKhatmahEndPage / completedKhatmahBannerBlock.
     @State private var dismissedKhatmahEndPage: Int?
@@ -45,6 +47,7 @@ struct VQReaderView: View {
         self.target = target
         _page = State(initialValue: target.page)
         _selectionStart = State(initialValue: target.highlight)
+        _selectionEnd = State(initialValue: target.highlightEnd)
     }
 
     /// Chrome palette that follows the reading theme rather than the app theme.
@@ -107,6 +110,11 @@ struct VQReaderView: View {
             settings.lastReadPage = page
             trackBlockEnd(page)
             VQCommunity.shared.enter()
+            if target.openHifz, !hifzOpened {
+                hifzOpened = true
+                // After the push settles, so the sheet does not fight the navigation animation.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showLearning = true }
+            }
         }
         .onDisappear {
             completeBlockOnLeave()
