@@ -1,4 +1,4 @@
-# Video Quran · Firebase (Analytics, Crashlytics, Cloud Messaging)
+# Video Quran · Firebase and push notifications (Analytics, Crashlytics, Cloud Messaging)
 
 Firebase project: **com-quran-video**. Kannada Quran uses its own project (`com-quran-kannada-firebase`).
 
@@ -54,17 +54,30 @@ Messaging → New campaign → Firebase Notification messages.
 | `plan` | — | Reading Plan (no plan yet → the plan survey) |
 | `prayer_times` | — | Prayer Times |
 | `friday_kahf` | — | Friday Al-Kahf |
+| `night` (`sleep`) | — | Night Recitation setup: what to recite before sleep, and its reminder |
+| `protection` (`morning`, `evening`) | — | Morning & Evening Protection setup |
+| `ruqyah` | — | Ruqyah |
+| `routine` | — | Make a routine of their own (My routines) |
+| `journey` | — | My Qur’an Journey |
+| `daily_verse` (`reminder`) | — | Settings, with the Daily Verse Reminder switch |
 | `message` (`eid`, `announcement`) | `title`, `message` | In-app message with Share |
 | `url` | `url` (https only) | Browser |
 
 For `message`, put `title` and `message` in custom data too: Android only passes custom data to
 the app when it was in the background.
 
-### Ramadan recipe (send ~10 days before 1 Ramadan)
+### Ready-made campaigns
 
-- Title: `Ramadan is coming`
-- Text: `Plan your Khatmah: 4 pages after each Salah = the whole Qur’an in Ramadan.`
-- Custom data: `target` = `plan`
+| When | Title | Text | `target` |
+| --- | --- | --- | --- |
+| ~10 days before 1 Ramadan | Ramadan is coming | Plan your Khatmah: 4 pages after each Salah = the whole Qur’an in Ramadan. | `plan` |
+| Any evening, ~1 h after Isha | Sleep with the Sunnah | Al-Mulk and Ayat al-Kursi before you sleep. Set up your Night Recitation. | `night` |
+| Morning, after Fajr | Your morning protection | Ayat al-Kursi and the three Quls: set up Morning & Evening Protection. | `protection` |
+| Thursday evening | Friday is coming | Light between the two Fridays: recite Surah Al-Kahf. | `friday_kahf` |
+| Start of a month | Your month with the Qur’an | See your days with the Qur’an and the surahs you read. | `journey` |
+| Any time | One ayah a day | Get a daily verse to share as a video. | `daily_verse` |
+| Any time | Your own routine | Put together the surahs you love and play them any time. | `routine` |
+| Eid morning | Eid Mubarak | Taqabbal Allahu minna wa minkum. | `eid` (+ `title`, `message`) |
 
 ### Testing a route on the iOS simulator (debug builds)
 

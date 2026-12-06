@@ -16,6 +16,12 @@
 //  | plan                         | —                                                 | Reading Plan (a new user lands on the survey) |
 //  | prayer_times                 | —                                                 | Prayer Times |
 //  | friday_kahf                  | —                                                 | Friday Al-Kahf |
+//  | night                        | —                                                 | Night Recitation setup (before sleep, reminder) |
+//  | protection                   | —                                                 | Morning & Evening Protection setup |
+//  | ruqyah                       | —                                                 | Ruqyah |
+//  | routine                      | —                                                 | a new routine of their own |
+//  | journey                      | —                                                 | My Qur'an Journey |
+//  | daily_verse                  | —                                                 | Settings, with the Daily Verse Reminder |
 //  | message (eid, announcement)  | title, message                                    | an in-app message with Share |
 //  | url                          | url (https only)                                  | the browser |
 //
@@ -88,6 +94,24 @@ enum VQPush {
         case "friday_kahf", "kahf":
             router.tab = .home
             VQFriday.shared.start(router: router)
+        case "night", "sleep":
+            router.tab = .home
+            router.sheet = .nightCustomize
+        case "protection", "morning", "evening":
+            router.tab = .home
+            router.sheet = .protectionCustomize
+        case "ruqyah":
+            router.tab = .home
+            router.sheet = .ruqyah
+        case "routine", "routines":
+            router.tab = .home
+            router.sheet = .customRoutine(nil)
+        case "journey", "journal":
+            router.tab = .home
+            router.sheet = .journal
+        case "daily_verse", "reminder":
+            router.tab = .home
+            router.sheet = .settings(.general, readerTitle: false)
         case "message", "eid", "announcement":
             let body = string(userInfo, "message") ?? string(userInfo, "body") ?? fallbackBody
             guard !body.isEmpty else { return }
