@@ -15,15 +15,27 @@ class ZoomingScrollView: UIScrollView {
         }
     }
 
+    /// Returns the content's natural height for a given width, so the page can
+    /// be taller than the screen (e.g. the image page in landscape) and scroll.
+    var fittingHeight: ((CGFloat) -> CGFloat)?
+
     override func layoutSubviews() {
         super.layoutSubviews()
         guard let containerView else { return }
 
-        // If not zooming, make the container view match the scroll view's bounds
+        // If not zooming, size the container to the scroll view's width and the
+        // content's natural height (never shorter than the visible bounds).
         if zoomScale == 1.0 {
             containerView.transform = .identity
-            containerView.frame = bounds
-            contentSize = bounds.size
+            let width = bounds.width
+            let height = max(bounds.height, fittingHeight?(width) ?? bounds.height)
+            let frame = CGRect(x: 0, y: 0, width: width, height: height)
+            if containerView.frame != frame {
+                containerView.frame = frame
+            }
+            if contentSize != frame.size {
+                contentSize = frame.size
+            }
         } else {
             // Center the container view if it is smaller than the bounds during zoom
             let boundsSize = bounds.size
@@ -86,6 +98,13 @@ public struct ZoomableScrollView<Content: View>: UIViewRepresentable {
         scrollView.addGestureRecognizer(doubleTapGesture)
 
         context.coordinator.hostingController = hostingController
+        scrollView.fittingHeight = { [weak hostingController] width in
+            guard let hostingController, width > 0 else { return 0 }
+            let size = hostingController.sizeThatFits(
+                in: CGSize(width: width, height: .greatestFiniteMagnitude)
+            )
+            return size.height.isFinite ? ceil(size.height) : 0
+        }
         return scrollView
     }
 
