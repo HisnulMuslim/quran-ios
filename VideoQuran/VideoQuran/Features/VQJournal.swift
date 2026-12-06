@@ -359,3 +359,22 @@ struct VQJourneyHomeRow: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+/// Below the Journey row on Today when there is no Reading Plan: the way into the plan survey.
+struct VQPlanPromptRow: View {
+    @Environment(\.vq) private var vq
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "calendar.badge.plus").foregroundStyle(vq.isDark ? vqGold : vq.accent)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Make a Reading Plan").font(.subheadline.weight(.semibold)).foregroundStyle(vq.textPrimary)
+                Text("4 quick questions to find your pace").font(.caption).foregroundStyle(vq.textSecondary)
+            }
+            Spacer(minLength: 0)
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                .foregroundStyle(vq.textSecondary).accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}

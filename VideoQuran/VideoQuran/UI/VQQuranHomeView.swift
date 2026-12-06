@@ -50,6 +50,12 @@ struct VQQuranHomeView: View {
         return count == 0 ? "Starts with a single ayah" : "\(count) day\(count == 1 ? "" : "s") this month"
     }
 
+    /// With no Reading Plan, the Journey card offers one: the plan survey (4 quick questions).
+    private var planPromptRow: some View {
+        Button { router.sheet = .khatmah } label: { VQPlanPromptRow() }
+            .listRowBackground(vq.card)
+    }
+
     private func fridaySection(_ key: String) -> some View {
         Section {
             VQFridayCard(fridayKey: key)
@@ -111,6 +117,7 @@ struct VQQuranHomeView: View {
                                 VQJourneyHomeRow(showWeek: khatmah.activePlan == nil)
                             }
                             .listRowBackground(vq.card)
+                            if khatmah.activePlan == nil { planPromptRow }
                         }
                     } else {
                         Section {
@@ -130,6 +137,7 @@ struct VQQuranHomeView: View {
                             .listRowInsets(EdgeInsets())
                             .listRowBackground(Color.clear)
                         }
+                        if khatmah.activePlan == nil { Section { planPromptRow } }
                     }
                     // Done tonight: a single line below the reading cards.
                     if let nightKey, night.isDone(nightKey: nightKey) { nightSection(nightKey) }
