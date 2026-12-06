@@ -51,6 +51,27 @@ class NetworkManagerTests: XCTestCase {
         XCTAssertEqual(request.url?.absoluteString, "http://example.com/v1/products")
     }
 
+    func testRequestWithFallbackPaths_fallsBackAfter404() async throws {
+        let testPath = "data/api-test/sample.json"
+        let prodPath = "data/api/sample.json"
+        let testReq = NetworkManager.request(baseURL: baseURL, path: testPath, parameters: [])
+        let prodReq = NetworkManager.request(baseURL: baseURL, path: prodPath, parameters: [])
+
+        session.dataResults[testReq.url!] = .failure(NetworkError.serverError("HTTP 404"))
+        session.dataResults[prodReq.url!] = .success(Data("{\"ok\":true}".utf8))
+
+        let data = try await networkManager.requestWithFallbackPaths([testPath, prodPath])
+        XCTAssertEqual(String(data: data, encoding: .utf8), "{\"ok\":true}")
+    }
+
+    func testIsMissingHTTPResource() {
+        XCTAssertTrue(NetworkError.isMissingHTTPResource(NetworkError.serverError("HTTP 404")))
+        XCTAssertTrue(NetworkError.isMissingHTTPResource(NetworkError.serverError("HTTP 403")))
+        XCTAssertTrue(NetworkError.isMissingHTTPResource(NetworkError.serverError("HTTP 304")))
+        XCTAssertFalse(NetworkError.isMissingHTTPResource(NetworkError.serverError("HTTP 500")))
+        XCTAssertFalse(NetworkError.isMissingHTTPResource(NetworkError.serverNotReachable))
+    }
+
     // MARK: Private
 
     private var networkManager: NetworkManager!

@@ -15,19 +15,35 @@ public struct AppVersionConfig: Codable, Sendable {
     public let iosMinVersion: String
     public let iosLatestVersion: String
     public let iosUpdatePostponeDays: Int
+    public let cacheTtlHours: Int?
+
+    public init(
+        iosMinVersion: String,
+        iosLatestVersion: String,
+        iosUpdatePostponeDays: Int,
+        cacheTtlHours: Int? = nil
+    ) {
+        self.iosMinVersion = iosMinVersion
+        self.iosLatestVersion = iosLatestVersion
+        self.iosUpdatePostponeDays = iosUpdatePostponeDays
+        self.cacheTtlHours = cacheTtlHours
+    }
 
     enum CodingKeys: String, CodingKey {
         case iosMinVersion = "ios_min_version"
         case iosLatestVersion = "ios_latest_version"
         case iosUpdatePostponeDays = "ios_update_postpone_days"
+        case cacheTtlHours
     }
 }
 
 public struct AppUpdateNetworkManager {
     #if DEBUG
         public static let path = "/data/api-test/ios_app_update.json"
+        public static let paths = ["/data/api-test/ios_app_update.json", "/data/api/ios_app_update.json"]
     #else
         public static let path = "/data/api/ios_app_update.json"
+        public static let paths = ["/data/api/ios_app_update.json"]
     #endif
     let networkManager: NetworkManager
 
@@ -36,7 +52,7 @@ public struct AppUpdateNetworkManager {
     }
 
     public func getVersionConfig() async throws -> AppVersionConfig {
-        let data = try await networkManager.request(Self.path)
+        let data = try await networkManager.requestWithFallbackPaths(Self.paths)
         let decoder = JSONDecoder()
         return try decoder.decode(AppVersionConfig.self, from: data)
     }
@@ -66,13 +82,21 @@ public final class AppUpdateChecker {
         self.currentVersion = currentVersion
     }
 
-    public func checkUpdate() async -> AppUpdateStatus {
-        #if !DEBUG
-            if let lastChecked = preferences.lastChecked, Date().timeIntervalSince(lastChecked) < 6 * 60 * 60 {
-                logger.info("AppUpdateChecker: Skipping update check, last checked was \(lastChecked).")
-                return .noUpdate
-            }
+    public func checkUpdate(
+        forceRefresh: Bool = false,
+        respectCooldownInDebug: Bool = false
+    ) async -> AppUpdateStatus {
+        #if DEBUG
+            let shouldCheckCooldown = !forceRefresh && respectCooldownInDebug
+        #else
+            let shouldCheckCooldown = !forceRefresh
         #endif
+        if shouldCheckCooldown,
+           let lastChecked = preferences.lastChecked,
+           Date().timeIntervalSince(lastChecked) < preferences.effectiveCheckInterval {
+            logger.info("AppUpdateChecker: Skipping update check, last checked was \(lastChecked).")
+            return .noUpdate
+        }
 
         let fullUrl = baseURL.appendingPathComponent(AppUpdateNetworkManager.path)
         logger.info("AppUpdateChecker: Starting app update check. URL: \(fullUrl.absoluteString), Current version: \(currentVersion)")
@@ -80,6 +104,7 @@ public final class AppUpdateChecker {
             let config = try await networkService.getVersionConfig()
             logger.info("AppUpdateChecker: Fetched remote config. min_version: \(config.iosMinVersion), latest_version: \(config.iosLatestVersion), postpone_days: \(config.iosUpdatePostponeDays)")
             preferences.lastChecked = Date()
+            preferences.updateCacheTtlHours(config.cacheTtlHours)
 
             // 1. Check if mandatory update is required
             if currentVersion.compare(config.iosMinVersion, options: .numeric) == .orderedAscending {

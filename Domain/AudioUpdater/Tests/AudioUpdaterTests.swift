@@ -185,6 +185,100 @@ class AudioUpdaterTests: XCTestCase {
         XCTAssertNotNil(preferences.lastChecked)
     }
 
+    func test_updateAudioIfNeeded_honorsRemoteCacheTtlHoursAndPreservesOn404() async throws {
+        let updates = AudioUpdates(currentRevision: 45, updates: [], cacheTtlHours: 2)
+        try nextUpdates(updates)
+
+        await updater.updateAudioIfNeeded()
+        XCTAssertEqual(preferences.lastRevision, 45)
+        XCTAssertEqual(preferences.cachedTtlHours, 2)
+        XCTAssertEqual(preferences.effectiveUpdateCheckInterval, 2 * 60 * 60)
+
+        // Prepare next revision (rev 46)
+        let nextUpdate = AudioUpdates(currentRevision: 46, updates: [], cacheTtlHours: 6)
+        try nextUpdates(nextUpdate)
+
+        // At +1h (within 2h TTL): skipped
+        time.now = Date(timeInterval: 1 * 60 * 60, since: now)
+        await updater.updateAudioIfNeeded()
+        XCTAssertEqual(preferences.lastRevision, 45)
+
+        // At +2h + 1s (past 2h TTL, still well under default 7d): fetches and applies rev 46
+        time.now = Date(timeInterval: 2 * 60 * 60 + 1, since: now)
+        await updater.updateAudioIfNeeded()
+        XCTAssertEqual(preferences.lastRevision, 46)
+        XCTAssertEqual(preferences.cachedTtlHours, 6)
+
+        // Subsequent 404 (non-JSON) preserves previously saved 6h TTL instead of resetting
+        let path = AudioUpdatesNetworkManager.path(revision: 46)
+        let req = NetworkManager.request(baseURL: baseURL, path: path, parameters: [])
+        session.dataResults[req.url!] = .success("Not Found".data(using: .utf8)!)
+        time.now = Date(timeInterval: 10 * 60 * 60, since: now)
+        await updater.updateAudioIfNeeded()
+        XCTAssertEqual(preferences.cachedTtlHours, 6)
+    }
+
+    func test_updateAudioIfNeeded_http403And404ReturnCleanlyAndPreserveTtl() async throws {
+        // Seed initial 6h TTL at revision 45
+        try nextUpdates(AudioUpdates(currentRevision: 45, updates: [], cacheTtlHours: 6))
+        await updater.updateAudioIfNeeded()
+        XCTAssertEqual(preferences.lastRevision, 45)
+        XCTAssertEqual(preferences.cachedTtlHours, 6)
+
+        // All candidate paths return HTTP 403 / HTTP 404 (e.g. unpublished audio_updates_v45.json)
+        let paths = AudioUpdatesNetworkManager.paths(revision: 45)
+        for (index, path) in paths.enumerated() {
+            let req = NetworkManager.request(baseURL: baseURL, path: path, parameters: [])
+            let status = index == 0 ? "HTTP 404" : "HTTP 403"
+            session.dataResults[req.url!] = .failure(NetworkError.serverError(status))
+        }
+
+        let checkTime = Date(timeInterval: 7 * 60 * 60, since: now)
+        time.now = checkTime
+        await updater.updateAudioIfNeeded()
+
+        XCTAssertEqual(preferences.lastRevision, 45)
+        XCTAssertEqual(preferences.cachedTtlHours, 6)
+        XCTAssertEqual(preferences.lastChecked, checkTime)
+    }
+
+    func test_audioUpdatesNetworkManager_fallsBackToProductionInDebug() async throws {
+        let paths = AudioUpdatesNetworkManager.paths(revision: 40)
+        guard paths.count > 1 else {
+            return
+        }
+
+        let testReq = NetworkManager.request(baseURL: baseURL, path: paths[0], parameters: [])
+        let prodReq = NetworkManager.request(baseURL: baseURL, path: paths[1], parameters: [])
+
+        session.dataResults[testReq.url!] = .failure(NetworkError.serverError("HTTP 404"))
+        let expected = AudioUpdates(currentRevision: 42, updates: [], cacheTtlHours: 12)
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        session.dataResults[prodReq.url!] = .success(try encoder.encode(expected))
+
+        let manager = AudioUpdatesNetworkManager(networkManager: NetworkManager(session: session, baseURL: baseURL))
+        let result = try await manager.getAudioUpdates(revision: 40)
+        XCTAssertEqual(result?.currentRevision, 42)
+        XCTAssertEqual(result?.cacheTtlHours, 12)
+    }
+
+    func test_audioUpdatesNetworkManager_decodesLiteralCamelCaseCacheTtlHours() async throws {
+        let paths = AudioUpdatesNetworkManager.paths(revision: 39)
+        let req = NetworkManager.request(baseURL: baseURL, path: paths[0], parameters: [])
+        let literalJson = """
+        {"current_revision":40,"cacheTtlHours":24,"updates":[{"url":"https://mirrors.quranicaudio.com/tvquran/maher_al_mu3aiqly/","path":"maher_al_muaiqly","database_version":4,"files":[{"filename":"076.mp3","md5":"7cad52681b0a286ecc72185c348e0254"}]}]}
+        """
+        session.dataResults[req.url!] = .success(Data(literalJson.utf8))
+
+        let manager = AudioUpdatesNetworkManager(networkManager: NetworkManager(session: session, baseURL: baseURL))
+        let result = try await manager.getAudioUpdates(revision: 39)
+        XCTAssertEqual(result?.currentRevision, 40)
+        XCTAssertEqual(result?.cacheTtlHours, 24)
+        XCTAssertEqual(result?.updates.first?.databaseVersion, 4)
+        XCTAssertEqual(result?.updates.first?.files.first?.filename, "076.mp3")
+    }
+
     // MARK: Private
 
     private var updater: AudioUpdater!

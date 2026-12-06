@@ -39,9 +39,11 @@ public struct TranslationsRepository {
 
     public func downloadAndSyncTranslations() async throws {
         async let local = persistence.retrieveAll()
-        async let remote = networkManager.getTranslations()
+        async let remotePayload = networkManager.getTranslationsPayload()
 
-        let (translations, map) = try await combine(local: local, remote: remote)
+        let payload = try await remotePayload
+        TranslationUpdatePreferences.shared.updateCacheTtlHours(payload.cacheTtlHours)
+        let (translations, map) = try await combine(local: local, remote: payload.translations)
         try await saveCombined(translations: translations, localMap: map)
     }
 

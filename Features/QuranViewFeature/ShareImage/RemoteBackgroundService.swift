@@ -12,14 +12,24 @@ import VLogging
 public final class RemoteBackgroundService {
     public static let shared = RemoteBackgroundService()
 
-    #if DEBUG
-    private let primaryCatalogURL = URL(string: "https://quran-files.hisnulmuslimdua.com/data/api-test/backgrounds.json")!
-    private let fallbackCatalogURL = URL(string: "https://quran-files.hisnulmuslimdua.com/data/api/backgrounds.json")!
-    #else
-    private let primaryCatalogURL = URL(string: "https://quran-files.hisnulmuslimdua.com/data/api/backgrounds.json")!
-    private let fallbackCatalogURL = URL(string: "https://quran-files.hisnulmuslimdua.com/data/api-test/backgrounds.json")!
-    #endif
+    private struct CatalogCacheMetadata: Codable {
+        let lastFetchEpochSeconds: TimeInterval
+        let cacheTtlHours: Int
+    }
+
+    public static let defaultCacheTtlHours = 24
+    private static let minCacheTtlHours = 1
+    private static let maxCacheTtlHours = 168
+
+    private let primaryCatalogURL: URL
+    private let fallbackCatalogURL: URL
+    private static let maxVideoCacheBytes: Int64 = 120 * 1024 * 1024
     private let cacheDirectory: URL
+    private let dataLoader: @Sendable (URLRequest) async throws -> (Data, URLResponse)
+    private let nowProvider: @Sendable () -> Date
+    private let videoLock = NSLock()
+    private var inFlightVideoDownloads: [String: Task<URL, Error>] = [:]
+    private var videoProgressHandlers: [String: [UUID: @Sendable (Int) -> Void]] = [:]
     private let thumbnailCache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 150
@@ -27,14 +37,79 @@ public final class RemoteBackgroundService {
         return cache
     }()
 
-    private init() {
+    private convenience init() {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        cacheDirectory = caches.appendingPathComponent("remote_ayah_backgrounds", isDirectory: true)
+        let defaultDir = caches.appendingPathComponent("remote_ayah_backgrounds", isDirectory: true)
+        #if DEBUG
+        let primary = URL(string: "https://quran-files.hisnulmuslimdua.com/data/api-test/backgrounds.json")!
+        let fallback = URL(string: "https://quran-files.hisnulmuslimdua.com/data/api/backgrounds.json")!
+        #else
+        let primary = URL(string: "https://quran-files.hisnulmuslimdua.com/data/api/backgrounds.json")!
+        let fallback = URL(string: "https://quran-files.hisnulmuslimdua.com/data/api-test/backgrounds.json")!
+        #endif
+        self.init(
+            cacheDirectory: defaultDir,
+            primaryCatalogURL: primary,
+            fallbackCatalogURL: fallback
+        )
+    }
+
+    internal init(
+        cacheDirectory: URL,
+        primaryCatalogURL: URL,
+        fallbackCatalogURL: URL,
+        dataLoader: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
+            try await URLSession.shared.data(for: $0)
+        },
+        nowProvider: @escaping @Sendable () -> Date = Date.init
+    ) {
+        self.cacheDirectory = cacheDirectory
+        self.primaryCatalogURL = primaryCatalogURL
+        self.fallbackCatalogURL = fallbackCatalogURL
+        self.dataLoader = dataLoader
+        self.nowProvider = nowProvider
         try? FileManager.default.createDirectory(at: cacheDirectory, withIntermediateDirectories: true)
     }
 
     private var catalogCacheFile: URL {
         cacheDirectory.appendingPathComponent("catalog_cache.json")
+    }
+
+    private var catalogMetaFile: URL {
+        cacheDirectory.appendingPathComponent("catalog_meta.json")
+    }
+
+    private static func clampTtlHours(_ hours: Int?) -> Int {
+        let raw = hours ?? defaultCacheTtlHours
+        return min(maxCacheTtlHours, max(minCacheTtlHours, raw))
+    }
+
+    private func loadCacheMetadata() -> CatalogCacheMetadata? {
+        guard let data = try? Data(contentsOf: catalogMetaFile) else { return nil }
+        return try? JSONDecoder().decode(CatalogCacheMetadata.self, from: data)
+    }
+
+    private func saveCacheMetadata(ttlHours: Int, now: Date) {
+        let meta = CatalogCacheMetadata(
+            lastFetchEpochSeconds: now.timeIntervalSince1970,
+            cacheTtlHours: ttlHours
+        )
+        if let encoded = try? JSONEncoder().encode(meta) {
+            try? encoded.write(to: catalogMetaFile, options: .atomic)
+        }
+    }
+
+    internal func shouldAutoFetch(now: Date? = nil) -> Bool {
+        let currentNow = now ?? nowProvider()
+        guard let cached = cachedCatalog(), !cached.isEmpty,
+              let meta = loadCacheMetadata(),
+              meta.lastFetchEpochSeconds > 0 else {
+            return true
+        }
+        let elapsed = currentNow.timeIntervalSince1970 - meta.lastFetchEpochSeconds
+        if elapsed < 0 { return true }
+        let ttlSeconds = TimeInterval(Self.clampTtlHours(meta.cacheTtlHours) * 60 * 60)
+        return elapsed >= ttlSeconds
     }
 
     public func cachedCatalog() -> [RemoteAyahBackgroundItem]? {
@@ -46,36 +121,35 @@ public final class RemoteBackgroundService {
         return catalog.allItems
     }
 
-    public func fetchCatalog(forceRefresh: Bool = false) async throws -> [RemoteAyahBackgroundItem] {
-        var request = URLRequest(url: primaryCatalogURL, timeoutInterval: 12)
-        // Always bypass stale URLSession disk/memory caches so new backgrounds appear automatically
+    private func fetchAndPersistCatalog(from url: URL, now: Date) async throws -> [RemoteAyahBackgroundItem] {
+        var request = URLRequest(url: url, timeoutInterval: 12)
+        // Bypass URLSession HTTP cache once our client TTL expires or on manual refresh.
         request.cachePolicy = .reloadIgnoringLocalCacheData
 
+        let (data, response) = try await dataLoader(request)
+        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            throw URLError(.badServerResponse)
+        }
+        let catalog = try JSONDecoder().decode(RemoteAyahBackgroundCatalog.self, from: data)
+        try? data.write(to: catalogCacheFile, options: .atomic)
+        saveCacheMetadata(ttlHours: Self.clampTtlHours(catalog.cacheTtlHours), now: now)
+        let items = catalog.allItems
+        pruneOrphanedCache(keeping: items)
+        return items
+    }
+
+    public func fetchCatalog(forceRefresh: Bool = false) async throws -> [RemoteAyahBackgroundItem] {
+        let now = nowProvider()
+        if !forceRefresh, !shouldAutoFetch(now: now), let cached = cachedCatalog(), !cached.isEmpty {
+            return cached
+        }
+
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-                throw URLError(.badServerResponse)
-            }
-            let catalog = try JSONDecoder().decode(RemoteAyahBackgroundCatalog.self, from: data)
-            try? data.write(to: catalogCacheFile, options: .atomic)
-            let items = catalog.allItems
-            pruneOrphanedCache(keeping: items)
-            return items
+            return try await fetchAndPersistCatalog(from: primaryCatalogURL, now: now)
         } catch {
             logger.warning("RemoteBackgroundService: primary catalog failed (\(error)), trying fallback...")
-            var fallbackReq = URLRequest(url: fallbackCatalogURL, timeoutInterval: 12)
-            fallbackReq.cachePolicy = .reloadIgnoringLocalCacheData
-
             do {
-                let (data, response) = try await URLSession.shared.data(for: fallbackReq)
-                if let http = response as? HTTPURLResponse, http.statusCode != 200 {
-                    throw URLError(.badServerResponse)
-                }
-                let catalog = try JSONDecoder().decode(RemoteAyahBackgroundCatalog.self, from: data)
-                try? data.write(to: catalogCacheFile, options: .atomic)
-                let items = catalog.allItems
-                pruneOrphanedCache(keeping: items)
-                return items
+                return try await fetchAndPersistCatalog(from: fallbackCatalogURL, now: now)
             } catch {
                 // If network fails completely, return locally cached catalog if available
                 if let cached = cachedCatalog(), !cached.isEmpty {
@@ -210,6 +284,7 @@ public final class RemoteBackgroundService {
               size > 0 else {
             return nil
         }
+        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: fileURL.path)
         return fileURL
     }
 
@@ -235,8 +310,48 @@ public final class RemoteBackgroundService {
             throw URLError(.badURL)
         }
 
-        let destURL = cacheDirectory.appendingPathComponent("vid_\(item.id).mp4")
-        let tmpURL = cacheDirectory.appendingPathComponent("vid_\(item.id).mp4.tmp")
+        let token = UUID()
+        let task = videoLock.withLock { () -> Task<URL, Error> in
+            if let progress {
+                videoProgressHandlers[item.id, default: [:]][token] = progress
+            }
+            if let existing = inFlightVideoDownloads[item.id] {
+                return existing
+            }
+            let created = Task<URL, Error> { [weak self] in
+                guard let self else { throw CancellationError() }
+                return try await self.performVideoDownload(id: item.id, url: url)
+            }
+            inFlightVideoDownloads[item.id] = created
+            return created
+        }
+
+        defer {
+            videoLock.withLock {
+                videoProgressHandlers[item.id]?.removeValue(forKey: token)
+                if videoProgressHandlers[item.id]?.isEmpty == true {
+                    videoProgressHandlers.removeValue(forKey: item.id)
+                }
+            }
+        }
+
+        return try await task.value
+    }
+
+    private func performVideoDownload(id: String, url: URL) async throws -> URL {
+        defer {
+            videoLock.withLock {
+                _ = inFlightVideoDownloads.removeValue(forKey: id)
+            }
+        }
+
+        if let cached = cachedVideoURL(for: id) {
+            notifyVideoProgress(id: id, percent: 100)
+            return cached
+        }
+
+        let destURL = cacheDirectory.appendingPathComponent("vid_\(id).mp4")
+        let tmpURL = cacheDirectory.appendingPathComponent("vid_\(id).mp4.tmp")
         try? FileManager.default.removeItem(at: tmpURL)
 
         var request = URLRequest(url: url, timeoutInterval: 60)
@@ -267,7 +382,7 @@ public final class RemoteBackgroundService {
                     let pct = min(99, Int((Double(downloaded) / Double(totalExpected)) * 100.0))
                     if pct != lastPct {
                         lastPct = pct
-                        progress?(pct)
+                        notifyVideoProgress(id: id, percent: pct)
                     }
                 }
             }
@@ -286,8 +401,48 @@ public final class RemoteBackgroundService {
 
         try? FileManager.default.removeItem(at: destURL)
         try FileManager.default.moveItem(at: tmpURL, to: destURL)
-        progress?(100)
+        trimVideoCacheIfNeeded(keeping: destURL)
+        notifyVideoProgress(id: id, percent: 100)
         return destURL
+    }
+
+    private func notifyVideoProgress(id: String, percent: Int) {
+        let handlers = videoLock.withLock {
+            videoProgressHandlers[id].map { Array($0.values) } ?? []
+        }
+        for handler in handlers {
+            handler(percent)
+        }
+    }
+
+    private func trimVideoCacheIfNeeded(keeping protectedURL: URL) {
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: cacheDirectory,
+            includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]
+        ) else {
+            return
+        }
+
+        var entries: [(url: URL, size: Int64, modified: Date)] = []
+        var totalSize: Int64 = 0
+        for file in files {
+            let name = file.lastPathComponent
+            guard name.hasPrefix("vid_") && name.hasSuffix(".mp4") else { continue }
+            let values = try? file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+            let size = Int64(values?.fileSize ?? 0)
+            let modified = values?.contentModificationDate ?? .distantPast
+            entries.append((url: file, size: size, modified: modified))
+            totalSize += size
+        }
+
+        guard totalSize > Self.maxVideoCacheBytes else { return }
+        for entry in entries.sorted(by: { $0.modified < $1.modified }) {
+            if totalSize <= Self.maxVideoCacheBytes { break }
+            if entry.url == protectedURL { continue }
+            if (try? FileManager.default.removeItem(at: entry.url)) != nil {
+                totalSize -= entry.size
+            }
+        }
     }
 
     private func pruneOrphanedCache(keeping validItems: [RemoteAyahBackgroundItem]) {
@@ -298,7 +453,11 @@ public final class RemoteBackgroundService {
         }
         for file in files {
             let filename = file.lastPathComponent
-            if filename == "catalog_cache.json" || filename.hasSuffix(".tmp") { continue }
+            if filename == catalogCacheFile.lastPathComponent ||
+               filename == catalogMetaFile.lastPathComponent ||
+               filename.hasSuffix(".tmp") {
+                continue
+            }
 
             var id = filename
                 .replacingOccurrences(of: ".jpg", with: "")

@@ -8,6 +8,10 @@
 
 /* Begin PBXBuildFile section */
 		CC001A112A4795BD009DE942 /* TranslationService in Frameworks */ = {isa = PBXBuildFile; productRef = CC001A102A4795BD009DE942 /* TranslationService */; };
+		CC001A222A4795BD009DE942 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = CC001A212A4795BD009DE942 /* FirebaseCore */; };
+		CC001A242A4795BD009DE942 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = CC001A232A4795BD009DE942 /* FirebaseMessaging */; };
+		CC001A2D2A4795BD009DE942 /* FirebaseAnalyticsCore in Frameworks */ = {isa = PBXBuildFile; productRef = CC001A2C2A4795BD009DE942 /* FirebaseAnalyticsCore */; };
+		CC001A262A4795BD009DE942 /* PushNotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC001A252A4795BD009DE942 /* PushNotificationManager.swift */; };
 		D975EDC62A4791D6009DE942 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D975EDC52A4791D6009DE942 /* AppDelegate.swift */; };
 		D975EDC82A4791D6009DE942 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = D975EDC72A4791D6009DE942 /* SceneDelegate.swift */; };
 		D975EDCF2A4791D7009DE942 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D975EDCE2A4791D7009DE942 /* Assets.xcassets */; };
@@ -16,6 +20,8 @@
 		D975EDE52A47960D009DE942 /* Container.swift in Sources */ = {isa = PBXBuildFile; fileRef = D975EDE42A47960D009DE942 /* Container.swift */; };
 		D975EDE72A4796AA009DE942 /* Analytics.swift in Sources */ = {isa = PBXBuildFile; fileRef = D975EDE62A4796AA009DE942 /* Analytics.swift */; };
 		D975EDEA2A4799A2009DE942 /* reciters.plist in Resources */ = {isa = PBXBuildFile; fileRef = D975EDE92A4799A2009DE942 /* reciters.plist */; };
+		CC001A292A4795BD009DE942 /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = CC001A282A4795BD009DE942 /* GoogleService-Info.plist */; };
+		CC001A2B2A4795BD009DE942 /* GoogleService-Info-Debug.plist in Resources */ = {isa = PBXBuildFile; fileRef = CC001A2A2A4795BD009DE942 /* GoogleService-Info-Debug.plist */; };
 		D98543DD2A49095800F477A2 /* words.db in Resources */ = {isa = PBXBuildFile; fileRef = D98543DC2A49095800F477A2 /* words.db */; };
 		D98543E12A49095800F477A2 /* quran.kannada.hamzah.db in Resources */ = {isa = PBXBuildFile; fileRef = D98543E02A49095800F477A2 /* quran.kannada.hamzah.db */; };
 /* End PBXBuildFile section */
@@ -31,9 +37,13 @@
 		D975EDE42A47960D009DE942 /* Container.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Container.swift; sourceTree = "<group>"; };
 		D975EDE62A4796AA009DE942 /* Analytics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Analytics.swift; sourceTree = "<group>"; };
 		D975EDE92A4799A2009DE942 /* reciters.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = reciters.plist; sourceTree = "<group>"; };
+		CC001A282A4795BD009DE942 /* GoogleService-Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
+		CC001A2A2A4795BD009DE942 /* GoogleService-Info-Debug.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = "GoogleService-Info-Debug.plist"; sourceTree = "<group>"; };
 		D98543D42A47E14200F477A2 /* QuranEngineApp-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "QuranEngineApp-Bridging-Header.h"; sourceTree = "<group>"; };
 		D98543DC2A49095800F477A2 /* words.db */ = {isa = PBXFileReference; lastKnownFileType = file; path = words.db; sourceTree = "<group>"; };
 		D98543E02A49095800F477A2 /* quran.kannada.hamzah.db */ = {isa = PBXFileReference; lastKnownFileType = file; path = quran.kannada.hamzah.db; sourceTree = "<group>"; };
+		CC001A252A4795BD009DE942 /* PushNotificationManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PushNotificationManager.swift; sourceTree = "<group>"; };
+		CC001A272A4795BD009DE942 /* QuranEngineApp.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = QuranEngineApp.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -43,6 +53,9 @@
 			files = (
 				D975EDE22A4795BD009DE942 /* AppStructureFeature in Frameworks */,
 				CC001A112A4795BD009DE942 /* TranslationService in Frameworks */,
+				CC001A222A4795BD009DE942 /* FirebaseCore in Frameworks */,
+				CC001A242A4795BD009DE942 /* FirebaseMessaging in Frameworks */,
+				CC001A2D2A4795BD009DE942 /* FirebaseAnalyticsCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -72,6 +85,7 @@
 				D975EDD92A4791FE009DE942 /* Classes */,
 				D975EDDA2A479204009DE942 /* Resources */,
 				D975EDD32A4791D7009DE942 /* Info.plist */,
+				CC001A272A4795BD009DE942 /* QuranEngineApp.entitlements */,
 			);
 			path = QuranEngineApp;
 			sourceTree = "<group>";
@@ -83,6 +97,7 @@
 				D975EDC72A4791D6009DE942 /* SceneDelegate.swift */,
 				D975EDE42A47960D009DE942 /* Container.swift */,
 				D975EDE62A4796AA009DE942 /* Analytics.swift */,
+				CC001A252A4795BD009DE942 /* PushNotificationManager.swift */,
 				D98543D42A47E14200F477A2 /* QuranEngineApp-Bridging-Header.h */,
 			);
 			path = Classes;
@@ -94,6 +109,8 @@
 				D975EDCE2A4791D7009DE942 /* Assets.xcassets */,
 				D975EDD02A4791D7009DE942 /* LaunchScreen.storyboard */,
 				D975EDE92A4799A2009DE942 /* reciters.plist */,
+				CC001A282A4795BD009DE942 /* GoogleService-Info.plist */,
+				CC001A2A2A4795BD009DE942 /* GoogleService-Info-Debug.plist */,
 				D98543DC2A49095800F477A2 /* words.db */,
 				D98543E02A49095800F477A2 /* quran.kannada.hamzah.db */,
 			);
@@ -127,6 +144,9 @@
 			packageProductDependencies = (
 				D975EDE12A4795BD009DE942 /* AppStructureFeature */,
 				CC001A102A4795BD009DE942 /* TranslationService */,
+				CC001A212A4795BD009DE942 /* FirebaseCore */,
+				CC001A232A4795BD009DE942 /* FirebaseMessaging */,
+				CC001A2C2A4795BD009DE942 /* FirebaseAnalyticsCore */,
 			);
 			productName = QuranEngineApp;
 			productReference = D975EDC22A4791D6009DE942 /* Kannada Quran.app */;
@@ -160,6 +180,7 @@
 			mainGroup = D975EDB92A4791D6009DE942;
 			packageReferences = (
 				D975EDEB2A479A50009DE942 /* XCLocalSwiftPackageReference ".." */,
+				CC001A202A4795BD009DE942 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
 			);
 			productRefGroup = D975EDC32A4791D6009DE942 /* Products */;
 			projectDirPath = "";
@@ -180,6 +201,8 @@
 				D98543E12A49095800F477A2 /* quran.kannada.hamzah.db in Resources */,
 				D975EDCF2A4791D7009DE942 /* Assets.xcassets in Resources */,
 				D975EDEA2A4799A2009DE942 /* reciters.plist in Resources */,
+				CC001A292A4795BD009DE942 /* GoogleService-Info.plist in Resources */,
+				CC001A2B2A4795BD009DE942 /* GoogleService-Info-Debug.plist in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -194,6 +217,7 @@
 				D975EDE52A47960D009DE942 /* Container.swift in Sources */,
 				D975EDE72A4796AA009DE942 /* Analytics.swift in Sources */,
 				D975EDC82A4791D6009DE942 /* SceneDelegate.swift in Sources */,
+				CC001A262A4795BD009DE942 /* PushNotificationManager.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -333,13 +357,14 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = QuranEngineApp/QuranEngineApp.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = 9VM9B8KX27;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = QuranEngineApp/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Kannada Quran";
+				INFOPLIST_KEY_CFBundleDisplayName = "Kannada Quran Debug";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -350,7 +375,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.3.0;
-				PRODUCT_BUNDLE_IDENTIFIER = com.quran.kannada;
+				PRODUCT_BUNDLE_IDENTIFIER = com.quran.kannada.debug;
 				PRODUCT_NAME = "Kannada Quran";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "QuranEngineApp/Classes/QuranEngineApp-Bridging-Header.h";
@@ -366,6 +391,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = QuranEngineApp/QuranEngineApp.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 10;
 				DEVELOPMENT_TEAM = 9VM9B8KX27;
@@ -422,11 +448,37 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		CC001A202A4795BD009DE942 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 11.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		CC001A102A4795BD009DE942 /* TranslationService */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = D975EDEB2A479A50009DE942 /* XCLocalSwiftPackageReference ".." */;
 			productName = TranslationService;
+		};
+		CC001A212A4795BD009DE942 /* FirebaseCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = CC001A202A4795BD009DE942 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseCore;
+		};
+		CC001A232A4795BD009DE942 /* FirebaseMessaging */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = CC001A202A4795BD009DE942 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseMessaging;
+		};
+		CC001A2C2A4795BD009DE942 /* FirebaseAnalyticsCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = CC001A202A4795BD009DE942 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAnalyticsCore;
 		};
 		D975EDE12A4795BD009DE942 /* AppStructureFeature */ = {
 			isa = XCSwiftPackageProductDependency;

@@ -24,4 +24,11 @@ struct AudioUpdates: Codable {
 
     let currentRevision: Int
     let updates: [Update]
+    let cacheTtlHours: Int?
+
+    init(currentRevision: Int, updates: [Update], cacheTtlHours: Int? = nil) {
+        self.currentRevision = currentRevision
+        self.updates = updates
+        self.cacheTtlHours = cacheTtlHours
+    }
 }

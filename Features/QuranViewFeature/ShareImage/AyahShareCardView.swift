@@ -26,10 +26,14 @@ public struct AyahShareCardView: View {
     let arabicFont: AyahCardArabicFont
     let translationFont: AyahCardTranslationFont
     let photoScale: CGFloat
+    let backgroundTint: CGFloat
     let customImage: UIImage?
     let transparentBackground: Bool
     let exportWidth: CGFloat?
     let isExport: Bool
+    let watermarkMode: AyahCardWatermarkMode
+    /// When set, the card shows this closing du'a instead of the ayah (video outro frame).
+    let closingDua: ClosingDuaRenderedLines?
 
     // Scaled dimensions: mathematically identical proportion between preview (330pt) and export (720px/1080px)
     private static let baseCardWidth: CGFloat = 330
@@ -61,10 +65,13 @@ public struct AyahShareCardView: View {
         arabicFont: AyahCardArabicFont = .uthmanic,
         translationFont: AyahCardTranslationFont = .notoSerif,
         photoScale: CGFloat = 1.0,
+        backgroundTint: CGFloat = 0.5,
         customImage: UIImage? = nil,
         transparentBackground: Bool = false,
         exportWidth: CGFloat? = nil,
-        isExport: Bool = false
+        isExport: Bool = false,
+        watermarkMode: AyahCardWatermarkMode = .fullBadge,
+        closingDua: ClosingDuaRenderedLines? = nil
     ) {
         FontName.registerFonts()
         self.data = data
@@ -83,10 +90,13 @@ public struct AyahShareCardView: View {
         self.arabicFont = arabicFont
         self.translationFont = translationFont
         self.photoScale = photoScale
+        self.backgroundTint = backgroundTint
         self.customImage = customImage
         self.transparentBackground = transparentBackground
         self.exportWidth = exportWidth
         self.isExport = isExport
+        self.watermarkMode = watermarkMode
+        self.closingDua = closingDua
     }
 
     private var displayTheme: AyahCardTheme {
@@ -109,6 +119,36 @@ public struct AyahShareCardView: View {
             return nil
         }
         return customImage
+    }
+
+    public static func resolvedBackgroundScrimOpacities(
+        for tint: CGFloat
+    ) -> (top: Double, mid: Double, bottom: Double) {
+        let t = Double(min(max(tint, 0), 1))
+        let top = t <= 0.5
+            ? 0.06 + (t / 0.5) * 0.50
+            : 0.56 + ((t - 0.5) / 0.5) * 0.34
+        let mid = t <= 0.5
+            ? (t / 0.5) * 0.45
+            : 0.45 + ((t - 0.5) / 0.5) * 0.43
+        let bottom = t <= 0.5
+            ? 0.10 + (t / 0.5) * 0.58
+            : 0.68 + ((t - 0.5) / 0.5) * 0.26
+        return (top, mid, bottom)
+    }
+
+    @ViewBuilder
+    private var backgroundScrimOverlay: some View {
+        let stops = Self.resolvedBackgroundScrimOpacities(for: backgroundTint)
+        LinearGradient(
+            colors: [
+                Color.black.opacity(stops.top),
+                Color.black.opacity(stops.mid),
+                Color.black.opacity(stops.bottom)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
     }
 
     private func loadAppLogo() -> UIImage? {
@@ -191,9 +231,9 @@ public struct AyahShareCardView: View {
         VStack(spacing: 0) {
             // Header: Citation Pill Badge (always pinned at top)
             HStack(spacing: 6 * scale) {
-                Image(systemName: "book.closed.fill")
+                Image(systemName: closingDua == nil ? "book.closed.fill" : "hands.sparkles.fill")
                     .font(.system(size: 10 * scale))
-                Text(data.referenceText)
+                Text(closingDua?.headerLabel ?? data.referenceText)
                     .font(.system(size: 13 * scale, weight: .semibold))
             }
             .foregroundColor(resolvedBadgeTextColor)
@@ -211,6 +251,9 @@ public struct AyahShareCardView: View {
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .center) {
+                    if let closingDua {
+                        closingDuaContent(closingDua)
+                    } else {
                     VStack(spacing: 0) {
                         // Arabic Text
                         if showArabic && !data.arabicText.isEmpty {
@@ -282,9 +325,56 @@ public struct AyahShareCardView: View {
                         }
                     }
                     .padding(.vertical, 4 * scale)
+                    }
                 }
                 .clipped()
 
+            footer
+        }
+        .padding(.horizontal, outerPadding)
+        .padding(.top, outerPadding)
+        .padding(.bottom, bottomPadding)
+        .frame(width: cardWidth, height: cardHeight)
+        .background(cardBackground)
+        .overlay(
+            RoundedRectangle(cornerRadius: cornerRadius)
+                .stroke(
+                    (transparentBackground && isExport) ? Color.clear : displayTheme.borderColor,
+                    lineWidth: 1.5 * scale
+                )
+        )
+        .cornerRadius(cornerRadius)
+        .clipped()
+        .shadow(
+            color: isExport ? Color.clear : Color.black.opacity(displayTheme == .minimal ? 0.08 : 0.25),
+            radius: isExport ? 0 : 12 * scale,
+            x: 0,
+            y: isExport ? 0 : 6 * scale
+        )
+    }
+
+    // MARK: Footer (Android drawFooter: Full Badge / Minimal Credit / No Badge)
+
+    @ViewBuilder
+    private var footer: some View {
+        switch watermarkMode {
+        case .none:
+            Color.clear.frame(height: 2 * scale)
+        case .minimalText:
+            Text(verbatim: AyahCardWatermarkMode.minimalCreditLabel)
+                .font(.system(size: 8.8 * scale, weight: .bold))
+                .foregroundColor(isDarkFooterText ? displayTheme.footerTextColor.opacity(0.75) : Color.white.opacity(0.76))
+                .shadow(color: isDarkFooterText ? .clear : Color.black.opacity(0.35), radius: 1.5 * scale)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(.bottom, 4 * scale)
+                .layoutPriority(1)
+        case .fullBadge:
+            fullBadgeFooter
+        }
+    }
+
+    private var fullBadgeFooter: some View {
             // Permanent Footer (always pinned at bottom):
             // Left: Square App Logo + Store Badge Pill (App Store | Google Play) + domain sub-caption
             // Right: Crisp White Padded QR Code
@@ -390,23 +480,54 @@ public struct AyahShareCardView: View {
             .padding(.bottom, 2 * scale)
             .padding(.top, 2 * scale)
             .layoutPriority(1)
+    }
+
+    // MARK: Closing du'a frame (Android renderClosingDuaFrame)
+
+    private var duaArabicColor: Color {
+        isDarkFooterText ? Color(red: 13 / 255, green: 59 / 255, blue: 46 / 255) : Color(red: 245 / 255, green: 224 / 255, blue: 152 / 255)
+    }
+
+    private func closingDuaContent(_ lines: ClosingDuaRenderedLines) -> some View {
+        let useMushafFont = lines.isQuranicScript && (arabicFont == .uthmanic || arabicFont == .mishafi)
+        return VStack(spacing: 10 * scale) {
+            Rectangle()
+                .fill(resolvedDividerColor)
+                .frame(width: 48 * scale, height: 1 * scale)
+            Group {
+                if useMushafFont {
+                    arabicFont.formattedArabicTextView(lines.arabicText, size: 20 * scale * fontSizeScale)
+                } else {
+                    Text(lines.standardArabicText)
+                        .font(.system(size: 20 * scale * fontSizeScale, weight: .semibold))
+                }
+            }
+            .foregroundColor(duaArabicColor)
+            .multilineTextAlignment(.center)
+            .lineSpacing(5 * scale * fontSizeScale)
+            .environment(\.layoutDirection, .rightToLeft)
+            .fixedSize(horizontal: false, vertical: true)
+            if !lines.translationText.isEmpty {
+                Text(lines.translationText)
+                    .font(translationFont.font(size: 14 * scale * fontSizeScale))
+                    .foregroundColor(resolvedTranslationColor)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(4 * scale * fontSizeScale)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(lines.ameenLabel)
+                .font(translationFont.font(size: 11.5 * scale * fontSizeScale).italic())
+                .foregroundColor(duaArabicColor.opacity(0.76))
         }
-        .padding(.horizontal, outerPadding)
-        .padding(.top, outerPadding)
-        .padding(.bottom, bottomPadding)
-        .frame(width: cardWidth, height: cardHeight)
-        .background(
+        .shadow(color: isDarkFooterText ? .clear : Color.black.opacity(0.3), radius: 2 * scale)
+        .padding(.horizontal, 8 * scale)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var cardBackground: some View {
             ZStack {
                 if transparentBackground {
-                    LinearGradient(
-                        colors: [
-                            Color.black.opacity(0.55),
-                            Color.black.opacity(0.40),
-                            Color.black.opacity(0.65)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
+                    backgroundScrimOverlay
                 } else if let bg = photoBackground {
                     Image(uiImage: bg)
                         .resizable()
@@ -414,17 +535,7 @@ public struct AyahShareCardView: View {
                         .scaleEffect(photoScale)
                         .frame(width: cardWidth, height: cardHeight)
                         .clipped()
-                        .overlay(
-                            LinearGradient(
-                                colors: [
-                                    Color.black.opacity(0.55),
-                                    Color.black.opacity(0.40),
-                                    Color.black.opacity(0.65)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
+                        .overlay(backgroundScrimOverlay)
                 } else {
                     displayTheme.backgroundGradient
 
@@ -441,22 +552,6 @@ public struct AyahShareCardView: View {
                     .stroke(displayTheme.innerBorderColor, lineWidth: 1 * scale)
                     .padding(6 * scale)
             }
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: cornerRadius)
-                .stroke(
-                    (transparentBackground && isExport) ? Color.clear : displayTheme.borderColor,
-                    lineWidth: 1.5 * scale
-                )
-        )
-        .cornerRadius(cornerRadius)
-        .clipped()
-        .shadow(
-            color: isExport ? Color.clear : Color.black.opacity(displayTheme == .minimal ? 0.08 : 0.25),
-            radius: isExport ? 0 : 12 * scale,
-            x: 0,
-            y: isExport ? 0 : 6 * scale
-        )
     }
 
     private func cleanFootnote(_ note: String) -> String {

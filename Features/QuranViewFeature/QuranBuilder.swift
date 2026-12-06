@@ -60,6 +60,29 @@ public struct QuranBuilder {
         return viewController
     }
 
+    public func buildShareEditor(
+        verses: [AyahNumber],
+        isVideoMode: Bool,
+        initialReciterId: Int? = nil,
+        initialBackgroundId: String? = nil
+    ) -> UIViewController {
+        let shareController = AyahShareImageViewController(
+            verses: verses,
+            databasesURL: container.databasesURL,
+            quranFileURL: container.quranUthmaniV2Database,
+            appHost: container.appHost,
+            isVideoMode: isVideoMode,
+            initialReciterId: initialReciterId,
+            initialBackgroundId: initialBackgroundId
+        )
+        if let sheet = shareController.sheetPresentationController {
+            sheet.detents = [.large()]
+            sheet.prefersGrabberVisible = true
+            sheet.prefersScrollingExpandsWhenScrolledToEdge = false
+        }
+        return shareController
+    }
+
     // MARK: Internal
 
     let container: AppDependencies

@@ -37,14 +37,31 @@ public final class AyahShareImageViewModel: ObservableObject {
     @Published public var translationTextColorScheme: AyahCardTextColorScheme = .themeDefault
     @Published public var customTranslationTextColor: Color = Color.white
     @Published public var photoScale: CGFloat = 1.0
+    @Published public var backgroundTint: CGFloat = 0.5
     @Published public var captionMode: AyahShareCaptionMode = .linkOnly
     @Published public var customBackgroundImage: UIImage? = nil
     @Published public var hasFootnotes: Bool = false
     @Published public var isLoading: Bool = true
     @Published public var saveSuccessToast: String?
 
+    // Studio tabs & Attribution (Android ShareStudioController). Each studio session starts on
+    // Full Badge with the closing du'a off (resetSessionStudioChoices).
+    @Published public var selectedTab: AyahStudioTab = .style {
+        didSet { if selectedTab != .attribution { previewingClosingDua = false } }
+    }
+    @Published public private(set) var watermarkSelection: AyahCardWatermarkMode = .fullBadge
+    @Published public var closingDua = ClosingDuaConfig() {
+        didSet { if !closingDua.isEnabledAndValid { previewingClosingDua = false } }
+    }
+    @Published public var previewingClosingDua = false
+    @Published public var showNoBadgeDialog = false
+    @Published public var studioToast: String?
+    public let milestones = RecitationMilestoneTracker.shared
+
     // Video Mode & Sync State
     public let isVideoMode: Bool
+    /// Called on the main actor with the MP4 URL whenever a video export succeeds (share or save).
+    public var onVideoExported: ((URL) -> Void)?
     @Published public var backgroundMode: Int = 1 // 0 = Colors, 1 = Photos, 2 = Videos
     @Published public var availableReciters: [AyahReciterOption] = []
     @Published public var selectedReciterId: Int? = nil
@@ -57,10 +74,19 @@ public final class AyahShareImageViewModel: ObservableObject {
     @Published public var selectedRemoteVideoItem: RemoteAyahBackgroundItem? = nil
     @Published public var selectedBackgroundVideoURL: URL? = nil
     @Published public var isDownloadingBackgroundVideo: Bool = false
-    @Published public var exportProgress: AyahVideoProgress? = nil
+    @Published public var exportProgress: AyahVideoProgress? = nil {
+        didSet { exportCoordinator.update(exportProgress) }
+    }
+    /// Set by the hosting controller; the studio closes itself when export moves to the background.
+    public var onRequestDismiss: (() -> Void)?
+    @Published public private(set) var isExportBackgrounded = false
+    private var exportTask: Task<Void, Never>?
+    private var exportCoordinator: AyahVideoExportCoordinator { .shared }
     @Published public var isExporting: Bool = false
     @Published public var isLoadingAudioPreview: Bool = false
     @Published public var isPlayingAudioPreview: Bool = false
+    @Published public var isPreviewMuted: Bool = false
+    @Published public private(set) var isAudioCachedForSelectedReciter: Bool = true
     @Published public var errorAlertMessage: String? = nil
     private var photoDownloadTask: Task<Void, Never>? = nil
 
@@ -131,10 +157,19 @@ public final class AyahShareImageViewModel: ObservableObject {
         return data
     }
 
-    public let verses: [AyahNumber]
+    public static let previewMutedDefaultsKey = "AyahShareVideoPreviewMuted"
+
+    /// The verses on the card; the Audio & Range tab can change the range within the surah.
+    @Published public private(set) var verses: [AyahNumber]
+    @Published public private(set) var isUpdatingAyahRange = false
+
+    public var surahAyahCount: Int { verses.first?.sura.verses.count ?? 0 }
     private let databasesURL: URL
     private let quranFileURL: URL
     private let appHost: URL
+    private let userDefaults: UserDefaults
+    private let initialReciterId: Int?
+    private let initialBackgroundId: String?
     private let textService: QuranTextDataService
     private let localTranslationsRetriever: LocalTranslationsRetriever
     private let videoExporter: AyahVideoExporter
@@ -142,25 +177,75 @@ public final class AyahShareImageViewModel: ObservableObject {
     private var previewPlayer: AVPlayer?
     private var previewTimeObserver: Any?
     private var previewEndObserver: NSObjectProtocol?
+    private var previewFailureObserver: NSObjectProtocol?
+    private var routeChangeObserver: NSObjectProtocol?
+    private var previewTask: Task<Void, Never>?
+    private var previewSessionToken: Int = 0
+    private var didAttemptInitialAutoPlay: Bool = false
+    private var didApplyInitialBackground: Bool = false
 
     public init(
         verses: [AyahNumber],
         databasesURL: URL,
         quranFileURL: URL,
         appHost: URL = URL(string: "https://quran-files.hisnulmuslimdua.com/")!,
-        isVideoMode: Bool = false
+        isVideoMode: Bool = false,
+        initialReciterId: Int? = nil,
+        initialBackgroundId: String? = nil,
+        userDefaults: UserDefaults = .standard
     ) {
         self.verses = verses
         self.databasesURL = databasesURL
         self.quranFileURL = quranFileURL
         self.appHost = appHost
+        self.initialReciterId = initialReciterId
+        self.initialBackgroundId = initialBackgroundId?.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.userDefaults = userDefaults
         self.isVideoMode = isVideoMode
         self.backgroundMode = isVideoMode ? 2 : 1
+        self.isPreviewMuted = userDefaults.bool(forKey: Self.previewMutedDefaultsKey)
         let defaultProfile = AyahVideoExporter.selectQualityProfile(hasVideoBackground: true)
         self.videoExportQuality = defaultProfile.exportWidth >= 1080 ? .high1080p : .standard720p
         self.textService = QuranTextDataService(databasesURL: databasesURL, quranFileURL: quranFileURL)
         self.localTranslationsRetriever = LocalTranslationsRetriever(databasesURL: databasesURL)
         self.videoExporter = AyahVideoExporter(appHost: appHost)
+        #if DEBUG
+            // Simulator hooks for screenshots: VQ_STUDIO_TAB=audio|attribution, VQ_DUA=preview.
+            let env = ProcessInfo.processInfo.environment
+            switch env["VQ_STUDIO_TAB"] {
+            case "audio": selectedTab = .audioAndRange
+            case "attribution": selectedTab = .attribution
+            default: break
+            }
+            if env["VQ_DUA"] != nil {
+                closingDua.mode = .parentsAndAll
+                closingDua.preset = .goodInBothWorlds
+                previewingClosingDua = env["VQ_DUA"] == "preview"
+            }
+        #endif
+    }
+
+    /// Android applyDraftAyahRange: reloads the card for a new range in the same surah.
+    public func changeAyahRange(start: Int, end: Int) async {
+        guard !isUpdatingAyahRange, !isExporting, let first = verses.first else { return }
+        let sura = first.sura
+        let maxAyah = max(1, sura.verses.count)
+        let safeStart = min(max(start, 1), maxAyah)
+        let safeEnd = min(max(end, safeStart), maxAyah)
+        guard safeStart != first.ayah || safeEnd != (verses.last?.ayah ?? first.ayah) else { return }
+        let newVerses = (safeStart ... safeEnd).compactMap { AyahNumber(quran: sura.quran, sura: sura.suraNumber, ayah: $0) }
+        guard !newVerses.isEmpty else { return }
+
+        let wasAudioActive = isPlayingAudioPreview
+        stopAudioPreview()
+        isUpdatingAyahRange = true
+        defer { isUpdatingAyahRange = false }
+        verses = newVerses
+        activePreviewSlideIndex = 0
+        await loadData()
+        if isVideoMode, !isExporting, wasAudioActive {
+            startAudioPreview()
+        }
     }
 
     public func loadData() async {
@@ -295,15 +380,16 @@ public final class AyahShareImageViewModel: ObservableObject {
                 let reciters = await videoExporter.getAvailableReciters()
                 self.availableReciters = reciters
                 if self.selectedReciterId == nil {
-                    self.selectedReciterId = videoExporter.getDefaultReciterId(from: reciters)
+                    if let initialReciterId, reciters.contains(where: { $0.id == initialReciterId }) {
+                        self.selectedReciterId = initialReciterId
+                    } else {
+                        self.selectedReciterId = videoExporter.getDefaultReciterId(from: reciters)
+                    }
                 }
-                if self.backgroundMode == 2 && self.selectedRemoteVideoItem == nil,
-                   let targetVideo = self.downloadedVideoCatalogItems.first ?? self.videoCatalogItems.first {
-                    self.selectRemoteVideo(targetVideo)
-                }
-            } else if self.backgroundMode == 1 && self.selectedRemotePhotoItem == nil && self.customBackgroundImage == nil,
-                      let targetPhoto = self.downloadedPhotoCatalogItems.first ?? self.photoCatalogItems.first {
-                self.selectRemotePhoto(targetPhoto)
+                self.applyCatalogSelectionIfNeeded()
+                await maybeAutoPlayInitialPreviewIfNeeded()
+            } else {
+                self.applyCatalogSelectionIfNeeded()
             }
 
             Task { [weak self] in
@@ -311,13 +397,7 @@ public final class AyahShareImageViewModel: ObservableObject {
                     await MainActor.run {
                         guard let self else { return }
                         self.catalogItems = latest
-                        if self.backgroundMode == 1 && self.selectedRemotePhotoItem == nil && self.customBackgroundImage == nil,
-                           let targetPhoto = self.downloadedPhotoCatalogItems.first ?? self.photoCatalogItems.first {
-                            self.selectRemotePhoto(targetPhoto)
-                        } else if self.isVideoMode && self.backgroundMode == 2 && self.selectedRemoteVideoItem == nil,
-                                  let targetVideo = self.downloadedVideoCatalogItems.first ?? self.videoCatalogItems.first {
-                            self.selectRemoteVideo(targetVideo)
-                        }
+                        self.applyCatalogSelectionIfNeeded()
                     }
                 }
             }
@@ -327,6 +407,36 @@ public final class AyahShareImageViewModel: ObservableObject {
     }
 
     // MARK: - Cloud Photo & Video Selection & Audio Preview
+
+    private func applyCatalogSelectionIfNeeded() {
+        if isVideoMode && backgroundMode == 2 {
+            if !didApplyInitialBackground,
+               let bgId = initialBackgroundId,
+               !bgId.isEmpty,
+               let preferred = videoCatalogItems.first(where: { $0.id == bgId }) {
+                didApplyInitialBackground = true
+                selectRemoteVideo(preferred)
+                return
+            }
+            if selectedRemoteVideoItem == nil,
+               let targetVideo = downloadedVideoCatalogItems.first ?? videoCatalogItems.first {
+                selectRemoteVideo(targetVideo)
+            }
+        } else if backgroundMode == 1 {
+            if !didApplyInitialBackground,
+               let bgId = initialBackgroundId,
+               !bgId.isEmpty,
+               let preferred = photoCatalogItems.first(where: { $0.id == bgId }) {
+                didApplyInitialBackground = true
+                selectRemotePhoto(preferred)
+                return
+            }
+            if selectedRemotePhotoItem == nil && customBackgroundImage == nil,
+               let targetPhoto = downloadedPhotoCatalogItems.first ?? photoCatalogItems.first {
+                selectRemotePhoto(targetPhoto)
+            }
+        }
+    }
 
     public func applyDownloadedRemotePhoto(_ item: RemoteAyahBackgroundItem, image: UIImage) {
         photoDownloadTask?.cancel()
@@ -446,69 +556,243 @@ public final class AyahShareImageViewModel: ObservableObject {
         }
     }
 
+    public static func resolvedAudioSessionCategory(
+        isAutoPlay: Bool,
+        isMuted: Bool
+    ) -> AVAudioSession.Category {
+        if isMuted {
+            return .ambient
+        }
+        // Auto-play uses .soloAmbient so iOS obeys the hardware Silent switch in crowded places;
+        // explicit Play / Unmute uses .playback so sound is always heard when requested.
+        return isAutoPlay ? .soloAmbient : .playback
+    }
+
+    private func configureAudioSessionForPreview(isAutoPlay: Bool, isMuted: Bool) {
+        let category = Self.resolvedAudioSessionCategory(isAutoPlay: isAutoPlay, isMuted: isMuted)
+        do {
+            try AVAudioSession.sharedInstance().setCategory(category, mode: .default)
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch {
+            logger.error("AyahShareImageViewModel: Failed to configure AVAudioSession: \(error)")
+        }
+    }
+
+    private func maybeAutoPlayInitialPreviewIfNeeded() async {
+        guard isVideoMode, !didAttemptInitialAutoPlay, !verses.isEmpty else { return }
+        didAttemptInitialAutoPlay = true
+
+        let reciterId = selectedReciterId
+        let eligibility = await videoExporter.checkPreviewAudioEligibility(for: verses, reciterId: reciterId)
+        guard selectedReciterId == reciterId else { return }
+        isAudioCachedForSelectedReciter = eligibility.isCachedLocally
+
+        if eligibility.canAutoPlay && !isPlayingAudioPreview && !isLoadingAudioPreview && !isExporting {
+            startAudioPreview(isAutoPlay: true)
+        }
+    }
+
+    public func selectReciter(_ reciter: AyahReciterOption) {
+        guard selectedReciterId != reciter.id else { return }
+        let wasActive = isPlayingAudioPreview || isLoadingAudioPreview
+        stopAudioPreview()
+        selectedReciterId = reciter.id
+
+        let targetId = reciter.id
+        Task { [weak self] in
+            guard let self else { return }
+            let eligibility = await self.videoExporter.checkPreviewAudioEligibility(for: self.verses, reciterId: targetId)
+            guard self.selectedReciterId == targetId else { return }
+            self.isAudioCachedForSelectedReciter = eligibility.isCachedLocally
+            if (wasActive || eligibility.canAutoPlay) && !self.isExporting {
+                self.startAudioPreview(isAutoPlay: !wasActive)
+            }
+        }
+    }
+
+    public func togglePreviewMute() {
+        let nextMuted = !isPreviewMuted
+        isPreviewMuted = nextMuted
+        userDefaults.set(nextMuted, forKey: Self.previewMutedDefaultsKey)
+        previewPlayer?.isMuted = nextMuted
+        previewPlayer?.volume = nextMuted ? 0.0 : 1.0
+
+        if !nextMuted {
+            if isPlayingAudioPreview {
+                configureAudioSessionForPreview(isAutoPlay: false, isMuted: false)
+            } else if !isLoadingAudioPreview && isVideoMode && !isExporting {
+                startAudioPreview(isAutoPlay: false)
+            }
+        }
+    }
+
+    private func muteLivePreviewForRouteDisconnect() {
+        isPreviewMuted = true
+        previewPlayer?.isMuted = true
+        previewPlayer?.volume = 0.0
+        configureAudioSessionForPreview(isAutoPlay: true, isMuted: true)
+    }
+
     public func toggleAudioPreview() {
-        if isPlayingAudioPreview {
+        if isPlayingAudioPreview && isPreviewMuted {
+            isPreviewMuted = false
+            userDefaults.set(false, forKey: Self.previewMutedDefaultsKey)
+            previewPlayer?.isMuted = false
+            previewPlayer?.volume = 1.0
+            configureAudioSessionForPreview(isAutoPlay: false, isMuted: false)
+            return
+        }
+        if isPlayingAudioPreview || isLoadingAudioPreview {
             stopAudioPreview()
             return
         }
-        if isLoadingAudioPreview { return }
+        if isPreviewMuted {
+            isPreviewMuted = false
+            userDefaults.set(false, forKey: Self.previewMutedDefaultsKey)
+        }
+        startAudioPreview(isAutoPlay: false)
+    }
 
+    public func startAudioPreview(isAutoPlay: Bool = false) {
+        guard !verses.isEmpty, !isExporting else { return }
+        stopAudioPreview()
+
+        let token = previewSessionToken
+        let targetReciterId = selectedReciterId
         isLoadingAudioPreview = true
-        exportProgress = AyahVideoProgress(
-            message: lChoice(kn: "ಆಡಿಯೋ ಲೋಡ್ ಆಗುತ್ತಿದೆ...", en: "Loading audio...", ar: "جارٍ تحميل التلاوة...")
-        )
+        if !isAutoPlay {
+            exportProgress = AyahVideoProgress(
+                message: lChoice(kn: "ಆಡಿಯೋ ಲೋಡ್ ಆಗುತ್ತಿದೆ...", en: "Loading audio...", ar: "جارٍ تحميل التلاوة...")
+            )
+        }
 
-        Task {
-            do {
-                let segment = try await videoExporter.resolveAudio(
-                    for: verses,
-                    reciterId: selectedReciterId
-                ) { [weak self] progress in
-                    self?.exportProgress = progress
+        previewTask = Task { @MainActor [weak self] in
+            await self?.runAudioPreviewPlayback(
+                token: token,
+                targetReciterId: targetReciterId,
+                isAutoPlay: isAutoPlay
+            )
+        }
+    }
+
+    private func runAudioPreviewPlayback(
+        token: Int,
+        targetReciterId: Int?,
+        isAutoPlay: Bool
+    ) async {
+        do {
+            let progressHandler: (@MainActor @Sendable (AyahVideoProgress) -> Void)?
+            if isAutoPlay {
+                progressHandler = nil
+            } else {
+                progressHandler = { [weak self] progress in
+                    guard let self, self.previewSessionToken == token else { return }
+                    self.exportProgress = progress
                 }
-                let session = try await videoExporter.buildPreviewSession(from: segment)
-                try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
-                try AVAudioSession.sharedInstance().setActive(true)
+            }
+            let segment = try await videoExporter.resolveAudio(
+                for: verses,
+                reciterId: targetReciterId,
+                onProgress: progressHandler
+            )
+            guard !Task.isCancelled, previewSessionToken == token else { return }
 
-                stopAudioPreview()
-                let player = AVPlayer(playerItem: session.playerItem)
-                self.previewPlayer = player
+            let session = try await videoExporter.buildPreviewSession(from: segment)
+            guard !Task.isCancelled, previewSessionToken == token else { return }
 
-                let cues = session.cues
-                let slideCount = cardData?.ayahSlides.count ?? 0
-                let interval = CMTime(seconds: 0.08, preferredTimescale: 600)
-                previewTimeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
-                    guard let self, self.syncAyahWithAudio, cues.count == slideCount, slideCount > 1 else { return }
-                    let sec = CMTimeGetSeconds(time)
+            isAudioCachedForSelectedReciter = true
+            configureAudioSessionForPreview(isAutoPlay: isAutoPlay, isMuted: isPreviewMuted)
+
+            let player = AVPlayer(playerItem: session.playerItem)
+            player.isMuted = isPreviewMuted
+            player.volume = isPreviewMuted ? 0.0 : 1.0
+            previewPlayer = player
+
+            let cues = session.cues
+            let slideCount = cardData?.ayahSlides.count ?? 0
+            let interval = CMTime(seconds: 0.08, preferredTimescale: 600)
+            previewTimeObserver = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+                let sec = CMTimeGetSeconds(time)
+                Task { @MainActor [weak self] in
+                    guard let self,
+                          self.previewSessionToken == token,
+                          self.syncAyahWithAudio,
+                          cues.count == slideCount,
+                          slideCount > 1 else { return }
                     if let matchedIdx = cues.lastIndex(where: { sec >= $0.relativeStartSec }) {
                         if self.activePreviewSlideIndex != matchedIdx {
                             self.activePreviewSlideIndex = matchedIdx
                         }
                     }
                 }
+            }
 
-                previewEndObserver = NotificationCenter.default.addObserver(
-                    forName: .AVPlayerItemDidPlayToEndTime,
-                    object: session.playerItem,
-                    queue: .main
-                ) { [weak self] _ in
-                    self?.stopAudioPreview()
+            previewEndObserver = NotificationCenter.default.addObserver(
+                forName: .AVPlayerItemDidPlayToEndTime,
+                object: session.playerItem,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.previewSessionToken == token else { return }
+                    self.stopAudioPreview()
                 }
+            }
 
-                isLoadingAudioPreview = false
+            previewFailureObserver = NotificationCenter.default.addObserver(
+                forName: .AVPlayerItemFailedToPlayToEndTime,
+                object: session.playerItem,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.previewSessionToken == token else { return }
+                    self.stopAudioPreview()
+                }
+            }
+
+            routeChangeObserver = NotificationCenter.default.addObserver(
+                forName: AVAudioSession.routeChangeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                let reasonRaw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+                Task { @MainActor [weak self] in
+                    guard let self,
+                          self.previewSessionToken == token,
+                          self.isPlayingAudioPreview,
+                          !self.isPreviewMuted,
+                          let reasonRaw,
+                          let reason = AVAudioSession.RouteChangeReason(rawValue: reasonRaw),
+                          reason == .oldDeviceUnavailable else { return }
+                    self.muteLivePreviewForRouteDisconnect()
+                }
+            }
+
+            isLoadingAudioPreview = false
+            if !isExporting && !isDownloadingBackgroundVideo {
                 exportProgress = nil
-                isPlayingAudioPreview = true
-                activePreviewSlideIndex = 0
-                player.play()
-            } catch {
-                isLoadingAudioPreview = false
-                exportProgress = nil
+            }
+            isPlayingAudioPreview = true
+            activePreviewSlideIndex = 0
+            player.play()
+        } catch is CancellationError {
+            if previewSessionToken == token {
+                stopAudioPreview()
+            }
+        } catch {
+            guard previewSessionToken == token else { return }
+            stopAudioPreview()
+            if isAutoPlay {
+                logger.info("AyahShareImageViewModel: Skipped auto-play audio preview: \(error)")
+            } else {
                 errorAlertMessage = error.localizedDescription
             }
         }
     }
 
     public func stopAudioPreview() {
+        previewSessionToken &+= 1
+        previewTask?.cancel()
+        previewTask = nil
         if let observer = previewTimeObserver, let player = previewPlayer {
             player.removeTimeObserver(observer)
         }
@@ -517,16 +801,29 @@ public final class AyahShareImageViewModel: ObservableObject {
             NotificationCenter.default.removeObserver(endObs)
         }
         previewEndObserver = nil
+        if let failObs = previewFailureObserver {
+            NotificationCenter.default.removeObserver(failObs)
+        }
+        previewFailureObserver = nil
+        if let routeObs = routeChangeObserver {
+            NotificationCenter.default.removeObserver(routeObs)
+        }
+        routeChangeObserver = nil
         previewPlayer?.pause()
         previewPlayer = nil
+        isLoadingAudioPreview = false
         isPlayingAudioPreview = false
         activePreviewSlideIndex = 0
+        if !isExporting && !isDownloadingBackgroundVideo {
+            exportProgress = nil
+        }
     }
 
     public func generateExportImage(
         data overrideData: AyahCardData? = nil,
         targetWidth: CGFloat = 1080,
-        transparentBackground: Bool = false
+        transparentBackground: Bool = false,
+        closingDua: ClosingDuaRenderedLines? = nil
     ) -> UIImage? {
         guard let data = overrideData ?? cardData else { return nil }
         let exportCard = AyahShareCardView(
@@ -546,10 +843,13 @@ public final class AyahShareImageViewModel: ObservableObject {
             arabicFont: arabicFont,
             translationFont: translationFont,
             photoScale: photoScale,
+            backgroundTint: backgroundTint,
             customImage: customBackgroundImage,
             transparentBackground: transparentBackground,
             exportWidth: targetWidth,
-            isExport: true
+            isExport: true,
+            watermarkMode: effectiveWatermark,
+            closingDua: closingDua
         )
         return AyahCardRenderer.render(view: exportCard, targetWidth: targetWidth, isOpaque: !transparentBackground)
     }
@@ -600,11 +900,17 @@ public final class AyahShareImageViewModel: ObservableObject {
     }
 
     private func asciiShareFileName() -> String {
-        let suraNum = cardData?.suraNumber ?? verses.first?.sura.suraNumber ?? 1
-        let startAyah = verses.first?.ayah ?? 1
+        let startSura = cardData?.suraNumber ?? verses.first?.sura.suraNumber ?? 0
+        let startAyah = verses.first?.ayah ?? 0
+        let endSura = verses.last?.sura.suraNumber ?? startSura
         let endAyah = verses.last?.ayah ?? startAyah
-        let rangeToken = verses.count > 1 ? "\(startAyah)-\(endAyah)" : "\(startAyah)"
-        return "kannada_quran_\(suraNum)_\(rangeToken).png"
+        return AyahCardRenderer.standardizedExportFileName(
+            fileExtension: "png",
+            startSura: startSura,
+            startAyah: startAyah,
+            endSura: endSura,
+            endAyah: endAyah
+        )
     }
 
     private func presentActivityController(
@@ -674,29 +980,76 @@ public final class AyahShareImageViewModel: ObservableObject {
     }
 
     private func shareVideo(from viewController: UIViewController, sourceView: UIView?) {
-        guard !isExporting else { return }
+        guard !isExporting, validateClosingDua() else { return }
         stopAudioPreview()
         isExporting = true
         exportProgress = AyahVideoProgress(
             message: lChoice(kn: "ತಯಾರಿಸಲಾಗುತ್ತಿದೆ...", en: "Preparing...", ar: "جارٍ التحضير...")
         )
 
-        Task {
-            do {
-                let outURL = try await exportCurrentVideo()
-                var items: [Any] = [outURL]
-                items.append(contentsOf: companionShareItems())
-                isExporting = false
-                exportProgress = nil
-
-                presentActivityController(items: items, from: viewController, sourceView: sourceView)
-            } catch {
-                logger.error("AyahShareImageViewModel: Video share failed: \(error)")
-                isExporting = false
-                exportProgress = nil
-                errorAlertMessage = error.localizedDescription
+        startExportJob { [weak self] in
+            guard let self else { return }
+            let outURL = try await exportCurrentVideo()
+            try Task.checkCancellation()
+            GeneratedVideoLibrary.shared.add(exportedURL: outURL, title: exportJobTitle)
+            onVideoExported?(outURL)
+            isExporting = false
+            exportProgress = nil
+            if exportCoordinator.shouldNotifyOnCompletion {
+                exportCoordinator.finish(url: outURL, savedToPhotos: false)
+                return
             }
+            exportCoordinator.finish(url: outURL, savedToPhotos: false)
+            var items: [Any] = [outURL]
+            items.append(contentsOf: companionShareItems())
+            presentActivityController(items: items, from: viewController, sourceView: sourceView)
         }
+    }
+
+    // MARK: - Background export (Android "Background" button)
+
+    private var exportJobTitle: String {
+        cardData?.referenceText ?? lChoice(kn: "ಕುರ್‌ಆನ್ ವೀಡಿಯೊ", en: "Quran video", ar: "فيديو القرآن")
+    }
+
+    /// Runs a video export as a job the user can leave (and cancel from My Videos).
+    private func startExportJob(_ work: @escaping @MainActor () async throws -> Void) {
+        isExportBackgrounded = false
+        exportCoordinator.begin(title: exportJobTitle) { [weak self] in self?.exportTask?.cancel() }
+        exportTask = Task { [weak self] in
+            do {
+                try await work()
+            } catch {
+                guard let self else { return }
+                isExporting = false
+                exportProgress = nil
+                if Task.isCancelled || error is CancellationError {
+                    exportCoordinator.cancelled()
+                    showStudioToast(lChoice(kn: "ವೀಡಿಯೊ ರಫ್ತು ರದ್ದಾಗಿದೆ", en: "Video export cancelled", ar: "تم إلغاء تصدير الفيديو"))
+                    return
+                }
+                logger.error("AyahShareImageViewModel: Video export failed: \(error)")
+                let notify = exportCoordinator.shouldNotifyOnCompletion
+                exportCoordinator.fail(error)
+                if !notify { errorAlertMessage = error.localizedDescription }
+            }
+            self?.exportTask = nil
+        }
+    }
+
+    /// Leave the studio; the export continues and a notification reports the result.
+    public func continueExportInBackground() {
+        guard isExporting, !isExportBackgrounded else { return }
+        isExportBackgrounded = true
+        exportCoordinator.moveToBackground()
+        onRequestDismiss?()
+    }
+
+    /// Studio closed (X or swipe) mid-export: keep going in the background, as on Android.
+    public func studioDidClose() {
+        guard isExporting, !isExportBackgrounded else { return }
+        isExportBackgrounded = true
+        exportCoordinator.moveToBackground()
     }
 
     private func ensurePhotoAddAuthorization(deniedMessage: String) async -> Bool {
@@ -706,6 +1059,56 @@ public final class AyahShareImageViewModel: ObservableObject {
             return false
         }
         return true
+    }
+
+    // MARK: - Attribution
+
+    public var effectiveWatermark: AyahCardWatermarkMode {
+        milestones.effectiveMode(for: watermarkSelection)
+    }
+
+    public var closingDuaLines: ClosingDuaRenderedLines? {
+        isVideoMode ? closingDua.buildLines() : nil
+    }
+
+    public func selectWatermark(_ mode: AyahCardWatermarkMode) {
+        guard milestones.isUnlocked(mode) else {
+            showStudioToast(lChoice(
+                kn: "\(mode.displayName) ಅನ್‌ಲಾಕ್ ಮಾಡಲು ಒಟ್ಟು \(RecitationMilestoneTracker.formatDurationCompact(mode.unlockPoints)) ಓದಿ ಅಥವಾ ಕೇಳಿ.",
+                en: "Read or listen for \(RecitationMilestoneTracker.formatDurationCompact(mode.unlockPoints)) total to unlock \(mode.displayName).",
+                ar: "اقرأ أو استمع لمدة \(RecitationMilestoneTracker.formatDurationCompact(mode.unlockPoints)) لفتح \(mode.displayName)."
+            ))
+            return
+        }
+        if mode == .none {
+            showNoBadgeDialog = true
+            return
+        }
+        applyWatermark(mode)
+    }
+
+    public func applyWatermark(_ mode: AyahCardWatermarkMode) {
+        showNoBadgeDialog = false
+        watermarkSelection = mode
+    }
+
+    public func showStudioToast(_ message: String) {
+        studioToast = message
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            if self?.studioToast == message { self?.studioToast = nil }
+        }
+    }
+
+    /// Video exports need a name when "For Deceased" is chosen (Android validateClosingDuaForVideoExport).
+    private func validateClosingDua() -> Bool {
+        guard isVideoMode, closingDua.mode == .customDeceased, !closingDua.isValid else { return true }
+        selectedTab = .attribution
+        showStudioToast(lChoice(
+            kn: "ವೈಯಕ್ತಿಕ ಸಮಾಪನ ದುಆ ಕಾರ್ಡ್ ಸೇರಿಸಲು ಹೆಸರನ್ನು ನಮೂದಿಸಿ.",
+            en: "Enter a name to include the personalized closing Du'a card.",
+            ar: "أدخل اسمًا لإضافة بطاقة الدعاء الختامي."
+        ))
+        return false
     }
 
     private func showSavedToast(_ message: String) {
@@ -738,8 +1141,16 @@ public final class AyahShareImageViewModel: ObservableObject {
             guard authorized else { return }
 
             do {
+                let fileName = asciiShareFileName()
                 try await PHPhotoLibrary.shared().performChanges {
-                    PHAssetChangeRequest.creationRequestForAsset(from: image)
+                    if let pngData = image.pngData() {
+                        let request = PHAssetCreationRequest.forAsset()
+                        let options = PHAssetResourceCreationOptions()
+                        options.originalFilename = fileName
+                        request.addResource(with: .photo, data: pngData, options: options)
+                    } else {
+                        PHAssetChangeRequest.creationRequestForAsset(from: image)
+                    }
                 }
                 showSavedToast(
                     lChoice(
@@ -756,6 +1167,7 @@ public final class AyahShareImageViewModel: ObservableObject {
     }
 
     private func saveVideoToPhotos() {
+        guard validateClosingDua() else { return }
         guard !isExporting else { return }
         stopAudioPreview()
         isExporting = true
@@ -764,26 +1176,30 @@ public final class AyahShareImageViewModel: ObservableObject {
         )
 
         Task {
-            do {
-                let authorized = await ensurePhotoAddAuthorization(
-                    deniedMessage: lChoice(
-                        kn: "ವೀಡಿಯೊ ಉಳಿಸಲು ಫೋಟೋಗಳ ಅನುಮತಿ ಅಗತ್ಯವಿದೆ.",
-                        en: "Photos permission is required to save videos.",
-                        ar: "يلزم إذن الصور لحفظ الفيديو."
-                    )
+            let authorized = await ensurePhotoAddAuthorization(
+                deniedMessage: lChoice(
+                    kn: "ವೀಡಿಯೊ ಉಳಿಸಲು ಫೋಟೋಗಳ ಅನುಮತಿ ಅಗತ್ಯವಿದೆ.",
+                    en: "Photos permission is required to save videos.",
+                    ar: "يلزم إذن الصور لحفظ الفيديو."
                 )
-                guard authorized else {
-                    isExporting = false
-                    exportProgress = nil
-                    return
-                }
-
+            )
+            guard authorized else {
+                isExporting = false
+                exportProgress = nil
+                return
+            }
+            startExportJob { [weak self] in
+                guard let self else { return }
                 let outURL = try await exportCurrentVideo()
+                try Task.checkCancellation()
                 try await PHPhotoLibrary.shared().performChanges {
                     PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: outURL)
                 }
+                GeneratedVideoLibrary.shared.add(exportedURL: outURL, title: exportJobTitle, savedToPhotos: true)
+                onVideoExported?(outURL)
                 isExporting = false
                 exportProgress = nil
+                exportCoordinator.finish(url: outURL, savedToPhotos: true)
                 showSavedToast(
                     lChoice(
                         kn: "ವೀಡಿಯೊ ಉಳಿಸಲಾಗಿದೆ! ✓",
@@ -791,14 +1207,46 @@ public final class AyahShareImageViewModel: ObservableObject {
                         ar: "تم حفظ الفيديو في الصور ✓"
                     )
                 )
-            } catch {
-                logger.error("AyahShareImageViewModel: Save video failed: \(error)")
-                isExporting = false
-                exportProgress = nil
-                errorAlertMessage = error.localizedDescription
             }
         }
     }
+
+    #if DEBUG
+        /// Simulator check: `VQ_TEST_EXPORT=1` exports once after loading and logs the result.
+        public func debugExportIfRequested() async {
+            if isVideoMode, ProcessInfo.processInfo.environment["VQ_TEST_BG"] != nil {
+                // Export, then leave the studio after 2 s as if "Background" was tapped.
+                isExporting = true
+                startExportJob { [weak self] in
+                    guard let self else { return }
+                    let url = try await exportCurrentVideo()
+                    GeneratedVideoLibrary.shared.add(exportedURL: url, title: exportJobTitle)
+                    onVideoExported?(url)
+                    isExporting = false
+                    exportProgress = nil
+                    print("VQ_TEST_BG finished notify=\(exportCoordinator.shouldNotifyOnCompletion)")
+                    exportCoordinator.finish(url: url, savedToPhotos: false)
+                }
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                continueExportInBackground()
+                return
+            }
+            guard isVideoMode, ProcessInfo.processInfo.environment["VQ_TEST_EXPORT"] != nil else { return }
+            do {
+                let url = try await exportCurrentVideo()
+                let duration = try await AVURLAsset(url: url).load(.duration)
+                print("VQ_TEST_EXPORT ok \(url.lastPathComponent) duration=\(duration.seconds)")
+                let gen = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+                gen.appliesPreferredTrackTransform = true
+                let frame = try gen.copyCGImage(at: CMTime(seconds: max(0, duration.seconds - 0.5), preferredTimescale: 600), actualTime: nil)
+                let out = FileManager.default.temporaryDirectory.appendingPathComponent("vq_last_frame.png")
+                try UIImage(cgImage: frame).pngData()?.write(to: out)
+                print("VQ_TEST_EXPORT frame \(out.path)")
+            } catch {
+                print("VQ_TEST_EXPORT failed \(error)")
+            }
+        }
+    #endif
 
     private func exportCurrentVideo() async throws -> URL {
         var bgVideoURL: URL? = nil
@@ -871,6 +1319,12 @@ public final class AyahShareImageViewModel: ObservableObject {
                     }
                     let endSec = cues.last?.relativeEndSec ?? 5.0
                     return [AyahTimedSlide(startSec: 0, endSec: max(1.0, endSec), overlayImage: img)]
+                }
+            },
+            outroDurationSec: closingDuaLines == nil ? 0 : closingDua.durationSec,
+            outroFactory: closingDuaLines.map { lines in
+                { w, _ in
+                    self.generateExportImage(targetWidth: CGFloat(w), transparentBackground: isTransparent, closingDua: lines)
                 }
             },
             onProgress: { [weak self] progress in

@@ -2,10 +2,14 @@
 //  ShareImageTests.swift
 //
 
+import AVFoundation
 import NoorFont
+import NoorUI
+import QuranAudio
 import QuranKit
 import QuranResources
 import QuranText
+import ReciterService
 import SwiftUI
 import UIKit
 import UIx
@@ -305,5 +309,390 @@ final class ShareImageTests: XCTestCase {
         XCTAssertEqual(hdItem.formattedSizeLabel, "5.4 MB")
         XCTAssertFalse(sdItem.isHdVideo)
         XCTAssertEqual(sdItem.formattedSizeLabel, "2.7 MB")
+    }
+
+    func testShareViewControllerTracksDarkAppearanceAndQuietTheme() {
+        let originalAppearance = ThemeService.shared.appearanceMode
+        let originalStyle = ThemeService.shared.themeStyle
+        defer {
+            ThemeService.shared.appearanceMode = originalAppearance
+            ThemeService.shared.themeStyle = originalStyle
+        }
+
+        let quran = Reading.tajweed.quran
+        let firstVerse = quran.suras[0].verses[0]
+
+        ThemeService.shared.themeStyle = .paper
+        ThemeService.shared.appearanceMode = .light
+
+        let imageVC = AyahShareImageViewController(
+            verses: [firstVerse],
+            databasesURL: tempDir,
+            quranFileURL: QuranResources.quranUthmaniV2Database,
+            appHost: URL(string: "https://quran-files.hisnulmuslimdua.com/")!,
+            isVideoMode: false
+        )
+        let videoVC = AyahShareImageViewController(
+            verses: [firstVerse],
+            databasesURL: tempDir,
+            quranFileURL: QuranResources.quranUthmaniV2Database,
+            appHost: URL(string: "https://quran-files.hisnulmuslimdua.com/")!,
+            isVideoMode: true
+        )
+        imageVC.loadViewIfNeeded()
+        videoVC.loadViewIfNeeded()
+
+        XCTAssertEqual(imageVC.overrideUserInterfaceStyle, .light)
+        XCTAssertEqual(videoVC.overrideUserInterfaceStyle, .light)
+
+        ThemeService.shared.appearanceMode = .dark
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertEqual(imageVC.overrideUserInterfaceStyle, .dark)
+        XCTAssertEqual(videoVC.overrideUserInterfaceStyle, .dark)
+        XCTAssertEqual(imageVC.traitCollection.userInterfaceStyle, .dark)
+        XCTAssertEqual(videoVC.traitCollection.userInterfaceStyle, .dark)
+
+        // Quiet reading theme also forces dark UI even if appearance mode is .light
+        ThemeService.shared.appearanceMode = .light
+        ThemeService.shared.themeStyle = .quiet
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertEqual(imageVC.overrideUserInterfaceStyle, .dark)
+        XCTAssertEqual(videoVC.overrideUserInterfaceStyle, .dark)
+    }
+
+    func testStandardizedExportFileNameAcrossSingleRangeAndFallback() {
+        XCTAssertEqual(
+            AyahCardRenderer.standardizedExportFileName(
+                fileExtension: "png",
+                startSura: 3,
+                startAyah: 173,
+                endSura: 3,
+                endAyah: 173,
+                timestampMs: 1_795_451_234_567
+            ),
+            "AlQuranStudio_3_173_1795451234567.png"
+        )
+        XCTAssertEqual(
+            AyahCardRenderer.standardizedExportFileName(
+                fileExtension: ".MP4",
+                startSura: 110,
+                startAyah: 1,
+                endSura: 110,
+                endAyah: 3,
+                timestampMs: 1_795_451_234_567
+            ),
+            "AlQuranStudio_110_1-3_1795451234567.mp4"
+        )
+        XCTAssertEqual(
+            AyahCardRenderer.standardizedExportFileName(
+                fileExtension: "png",
+                startSura: 2,
+                startAyah: 285,
+                endSura: 3,
+                endAyah: 2,
+                timestampMs: 1_795_451_234_567
+            ),
+            "AlQuranStudio_2_285-3_2_1795451234567.png"
+        )
+        XCTAssertEqual(
+            AyahCardRenderer.standardizedExportFileName(
+                fileExtension: "mp4",
+                timestampMs: 1_795_451_234_567
+            ),
+            "AlQuranStudio_Ayah_1795451234567.mp4"
+        )
+
+        let tinyImage = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { ctx in
+            UIColor.black.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
+        }
+        let defaultSavedURL = AyahCardRenderer.saveToTemporaryFile(image: tinyImage)
+        XCTAssertNotNil(defaultSavedURL)
+        XCTAssertTrue(defaultSavedURL?.lastPathComponent.hasPrefix("AlQuranStudio_Ayah_") == true)
+        XCTAssertEqual(defaultSavedURL?.pathExtension, "png")
+        if let defaultSavedURL {
+            try? FileManager.default.removeItem(at: defaultSavedURL)
+        }
+    }
+
+    func testBackgroundTintScalesScrimOpacitiesAndDarkensCardRender() {
+        let clearStops = AyahShareCardView.resolvedBackgroundScrimOpacities(for: 0.0)
+        let defaultStops = AyahShareCardView.resolvedBackgroundScrimOpacities(for: 0.5)
+        let darkStops = AyahShareCardView.resolvedBackgroundScrimOpacities(for: 1.0)
+
+        XCTAssertEqual(clearStops.mid, 0.0, accuracy: 0.001)
+        XCTAssertGreaterThan(defaultStops.mid, clearStops.mid)
+        XCTAssertGreaterThan(darkStops.mid, defaultStops.mid)
+        XCTAssertGreaterThanOrEqual(darkStops.mid, 0.85)
+
+        let whiteImage = UIGraphicsImageRenderer(size: CGSize(width: 100, height: 100)).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 100, height: 100))
+        }
+        let blankData = AyahCardData(
+            suraName: "",
+            suraNumber: 1,
+            ayahRangeString: "1",
+            referenceText: "",
+            arabicText: "",
+            translationText: "",
+            translator: nil
+        )
+        let lightCard = AyahShareCardView(
+            data: blankData,
+            theme: .customPhoto,
+            aspectRatio: .square,
+            showArabic: false,
+            showTranslation: false,
+            backgroundTint: 0.0,
+            customImage: whiteImage,
+            exportWidth: 200,
+            isExport: true
+        )
+        let darkCard = AyahShareCardView(
+            data: blankData,
+            theme: .customPhoto,
+            aspectRatio: .square,
+            showArabic: false,
+            showTranslation: false,
+            backgroundTint: 1.0,
+            customImage: whiteImage,
+            exportWidth: 200,
+            isExport: true
+        )
+
+        let lightRendered = AyahCardRenderer.render(view: lightCard, targetWidth: 200, isOpaque: true)
+        let darkRendered = AyahCardRenderer.render(view: darkCard, targetWidth: 200, isOpaque: true)
+        XCTAssertNotNil(lightRendered)
+        XCTAssertNotNil(darkRendered)
+
+        func centerRedByte(_ image: UIImage?) -> UInt8? {
+            guard let cg = image?.cgImage,
+                  let data = cg.dataProvider?.data,
+                  let ptr = CFDataGetBytePtr(data) else { return nil }
+            let offset = (cg.height / 2) * cg.bytesPerRow + (cg.width / 2) * (cg.bitsPerPixel / 8)
+            return ptr[offset]
+        }
+
+        if let lightByte = centerRedByte(lightRendered), let darkByte = centerRedByte(darkRendered) {
+            XCTAssertGreaterThan(lightByte, 230)
+            XCTAssertLessThan(darkByte, 45)
+        } else {
+            XCTFail("Expected readable CGImage pixel buffers for tint comparison")
+        }
+    }
+
+    func testShareVideoPreviewAutoPlayPolicyAndMutePersistence() {
+        XCTAssertTrue(
+            AyahVideoExporter.shouldAutoPlayShareVideo(
+                isCachedLocally: true,
+                isGapless: true,
+                suras: [2],
+                ayahCount: 1
+            )
+        )
+        XCTAssertFalse(
+            AyahVideoExporter.shouldAutoPlayShareVideo(
+                isCachedLocally: false,
+                isGapless: true,
+                suras: [2],
+                ayahCount: 1
+            )
+        )
+        XCTAssertTrue(
+            AyahVideoExporter.shouldAutoPlayShareVideo(
+                isCachedLocally: false,
+                isGapless: true,
+                suras: [1],
+                ayahCount: 7
+            )
+        )
+        XCTAssertTrue(
+            AyahVideoExporter.shouldAutoPlayShareVideo(
+                isCachedLocally: false,
+                isGapless: true,
+                suras: [112],
+                ayahCount: 4
+            )
+        )
+        XCTAssertTrue(
+            AyahVideoExporter.shouldAutoPlayShareVideo(
+                isCachedLocally: false,
+                isGapless: false,
+                suras: [2],
+                ayahCount: 3
+            )
+        )
+        XCTAssertFalse(
+            AyahVideoExporter.shouldAutoPlayShareVideo(
+                isCachedLocally: false,
+                isGapless: false,
+                suras: [2],
+                ayahCount: 5
+            )
+        )
+
+        XCTAssertEqual(
+            AyahShareImageViewModel.resolvedAudioSessionCategory(isAutoPlay: true, isMuted: false),
+            .soloAmbient
+        )
+        XCTAssertEqual(
+            AyahShareImageViewModel.resolvedAudioSessionCategory(isAutoPlay: false, isMuted: false),
+            .playback
+        )
+        XCTAssertEqual(
+            AyahShareImageViewModel.resolvedAudioSessionCategory(isAutoPlay: true, isMuted: true),
+            .ambient
+        )
+        XCTAssertEqual(
+            AyahShareImageViewModel.resolvedAudioSessionCategory(isAutoPlay: false, isMuted: true),
+            .ambient
+        )
+
+        let suiteName = "ShareImagePreviewTest_\(UUID().uuidString)"
+        let isolatedDefaults = UserDefaults(suiteName: suiteName)!
+        defer { isolatedDefaults.removePersistentDomain(forName: suiteName) }
+
+        let quran = Reading.tajweed.quran
+        let verses = [quran.suras[0].verses[0]]
+        let vm1 = AyahShareImageViewModel(
+            verses: verses,
+            databasesURL: tempDir,
+            quranFileURL: QuranResources.quranUthmaniV2Database,
+            isVideoMode: true,
+            userDefaults: isolatedDefaults
+        )
+        XCTAssertFalse(vm1.isPreviewMuted)
+        vm1.togglePreviewMute()
+        XCTAssertTrue(vm1.isPreviewMuted)
+
+        let vm2 = AyahShareImageViewModel(
+            verses: verses,
+            databasesURL: tempDir,
+            quranFileURL: QuranResources.quranUthmaniV2Database,
+            isVideoMode: true,
+            userDefaults: isolatedDefaults
+        )
+        XCTAssertTrue(vm2.isPreviewMuted)
+        // Explicit Play tap unmutes saved mute preference
+        vm2.toggleAudioPreview()
+        XCTAssertFalse(vm2.isPreviewMuted)
+        XCTAssertFalse(isolatedDefaults.bool(forKey: AyahShareImageViewModel.previewMutedDefaultsKey))
+        vm2.stopAudioPreview()
+        XCTAssertFalse(vm2.isLoadingAudioPreview)
+        XCTAssertFalse(vm2.isPlayingAudioPreview)
+    }
+
+    func testRemoteBackgroundServiceHonorsCacheTtlHoursAndForceRefresh() async throws {
+        final class FakeClock: @unchecked Sendable {
+            var now = Date(timeIntervalSince1970: 1_700_000_000)
+        }
+        final class Counter: @unchecked Sendable {
+            var count = 0
+        }
+
+        let clock = FakeClock()
+        let counter = Counter()
+        let serviceDir = tempDir.appendingPathComponent("bg_ttl_test", isDirectory: true)
+        let primaryURL = URL(string: "https://example.com/data/api/backgrounds.json")!
+        let fallbackURL = URL(string: "https://example.com/data/api-test/backgrounds.json")!
+        let json = """
+        {
+          "version": 13,
+          "cacheTtlHours": 2,
+          "backgrounds": [
+            {
+              "id": "bg_ttl_item",
+              "name": "TTL Item",
+              "thumbnailUrl": "https://example.com/thumb.jpg",
+              "imageUrl": "https://example.com/full.jpg"
+            }
+          ],
+          "videos": []
+        }
+        """
+
+        let service = RemoteBackgroundService(
+            cacheDirectory: serviceDir,
+            primaryCatalogURL: primaryURL,
+            fallbackCatalogURL: fallbackURL,
+            dataLoader: { req in
+                counter.count += 1
+                let response = HTTPURLResponse(
+                    url: req.url ?? primaryURL,
+                    statusCode: 200,
+                    httpVersion: "HTTP/1.1",
+                    headerFields: nil
+                )!
+                return (Data(json.utf8), response)
+            },
+            nowProvider: { clock.now }
+        )
+
+        let items1 = try await service.fetchCatalog(forceRefresh: false)
+        XCTAssertEqual(items1.count, 1)
+        XCTAssertEqual(counter.count, 1)
+        XCTAssertFalse(service.shouldAutoFetch())
+
+        // Within 2h TTL -> skips network
+        clock.now = clock.now.addingTimeInterval(3_600)
+        let items2 = try await service.fetchCatalog(forceRefresh: false)
+        XCTAssertEqual(items2.count, 1)
+        XCTAssertEqual(counter.count, 1)
+
+        // Past 2h TTL -> refreshes automatically
+        clock.now = clock.now.addingTimeInterval(3_601)
+        let items3 = try await service.fetchCatalog(forceRefresh: false)
+        XCTAssertEqual(items3.count, 1)
+        XCTAssertEqual(counter.count, 2)
+
+        // Manual forceRefresh bypasses cooldown immediately
+        _ = try await service.fetchCatalog(forceRefresh: true)
+        XCTAssertEqual(counter.count, 3)
+    }
+
+    func testReciterCustomURLPatternDatabaseZipURLAndDefaultIdFallback() throws {
+        let customReciter = Reciter(
+            id: 9,
+            nameKey: "qari_zahrani",
+            directory: "abdulaziz_zahrani",
+            audioURL: URL(string: "https://download.quranicaudio.com/qdc/zahrani/murattal/")!,
+            audioType: .gapless(databaseName: "abdulaziz_zahrani"),
+            hasGaplessAlternative: false,
+            category: .arabic,
+            customLocalizedName: "Abdulaziz Az-Zahrani",
+            audioURLPattern: "https://download.quranicaudio.com/qdc/zahrani/murattal/%d.mp3",
+            databaseZipURL: URL(string: "https://cdn.example.com/custom/abdulaziz_zahrani.zip")!
+        )
+        let firstReciter = Reciter(
+            id: 0,
+            nameKey: "qari_minshawi",
+            directory: "minshawi_murattal",
+            audioURL: URL(string: "https://download.quranicaudio.com/quran/minshawi/")!,
+            audioType: .gapless(databaseName: "minshawi_murattal"),
+            hasGaplessAlternative: false,
+            category: .arabic
+        )
+
+        let sura2 = try XCTUnwrap(Quran.hafsMadani1405.suras.first(where: { $0.suraNumber == 2 }))
+        XCTAssertEqual(
+            customReciter.remoteURL(sura: sura2).absoluteString,
+            "https://download.quranicaudio.com/qdc/zahrani/murattal/2.mp3"
+        )
+        XCTAssertEqual(
+            customReciter.databaseRemoteURL(baseURL: URL(string: "https://fallback.example.com")!)?.absoluteString,
+            "https://cdn.example.com/custom/abdulaziz_zahrani.zip"
+        )
+
+        let previousSelected = ReciterPreferences.shared.lastSelectedReciterId
+        defer { ReciterPreferences.shared.lastSelectedReciterId = previousSelected }
+
+        ReciterPreferences.shared.lastSelectedReciterId = 41
+        let exporter = AyahVideoExporter(appHost: URL(string: "https://quran-files.hisnulmuslimdua.com/")!)
+        let options = [
+            AyahReciterOption(id: firstReciter.id, name: firstReciter.localizedName, isGapped: false, reciter: firstReciter),
+            AyahReciterOption(id: customReciter.id, name: customReciter.localizedName, isGapped: false, reciter: customReciter),
+        ]
+        XCTAssertEqual(exporter.getDefaultReciterId(from: options), 9)
     }
 }

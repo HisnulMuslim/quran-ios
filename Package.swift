@@ -359,6 +359,7 @@ private func domainTargets() -> [[Target]] {
 
         target(type, name: "ReciterService", dependencies: [
             "Localization",
+            "NetworkSupport",
             "SystemDependencies",
             "Utilities",
             "QuranKit",
@@ -369,6 +370,7 @@ private func domainTargets() -> [[Target]] {
             "Zip",
             .product(name: "OrderedCollections", package: "swift-collections"),
         ], testDependencies: [
+            "NetworkSupportFake",
             "ReciterServiceFake",
             "SystemDependenciesFake",
         ]),
@@ -729,9 +731,14 @@ private func featuresTargets() -> [[Target]] {
             "SearchFeature",
             "SettingsFeature",
             "QuranViewFeature",
+            "TranslationsFeature",
+            "AudioDownloadsFeature",
             "WhatsNewFeature",
             "AudioUpdater",
             "AppMigrationFeature",
+            "QuranKit",
+            "ReadingService",
+            "ReciterService",
             "TranslationService",
             "Localization",
         ]),

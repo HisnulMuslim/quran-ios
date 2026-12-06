@@ -41,6 +41,24 @@ public final class AudioUpdater {
 
     // MARK: Public
 
+    /// What a manual check refreshed (Android AudioUpdateCheckResult).
+    public struct CheckResult: Sendable {
+        public let removedDatabases: Int
+        public let removedAudioFiles: Int
+        public var hasAnyUpdates: Bool { removedDatabases + removedAudioFiles > 0 }
+    }
+
+    /// "Check for updates" button: runs now, ignoring the check interval. Outdated timing databases
+    /// and audio files are deleted so they re-download on next play.
+    public func checkNow() async throws -> CheckResult {
+        let updates = try await networkService.getAudioUpdates(revision: preferences.lastRevision)
+        updateLastChecked()
+        guard let updates else { return CheckResult(removedDatabases: 0, removedAudioFiles: 0) }
+        preferences.updateCacheTtlHours(updates.cacheTtlHours)
+        let reciters = await recitersRetriever.getReciters()
+        return await update(reciters: reciters, updates: updates)
+    }
+
     public func updateAudioIfNeeded() async {
         let downloadedReciters = try? fileSystem.contentsOfDirectory(at: Reciter.audioFiles, includingPropertiesForKeys: nil)
         if downloadedReciters?.isEmpty ?? true {
@@ -52,7 +70,7 @@ public final class AudioUpdater {
         if let lastChecked {
             let today = time.now
             let timePassed = today.timeIntervalSince(lastChecked)
-            if timePassed < AudioUpdatePreferences.updateCheckInterval {
+            if timePassed < preferences.effectiveUpdateCheckInterval {
                 return
             }
         }
@@ -63,6 +81,9 @@ public final class AudioUpdater {
         do {
             let updates = try await networkService.getAudioUpdates(revision: lastRevision)
             updateLastChecked()
+            if let updates {
+                preferences.updateCacheTtlHours(updates.cacheTtlHours)
+            }
             await update(updates)
         } catch {
             crasher.recordError(error, reason: "Audio Update request failed.")
@@ -91,7 +112,10 @@ public final class AudioUpdater {
         await update(reciters: reciters, updates: updates)
     }
 
-    private func update(reciters: [Reciter], updates: AudioUpdates) async {
+    @discardableResult
+    private func update(reciters: [Reciter], updates: AudioUpdates) async -> CheckResult {
+        var removedDatabases = 0
+        var removedAudioFiles = 0
         let reciters = Dictionary(uniqueKeysWithValues: reciters.map { ($0.directory.removingLastSlash, $0) })
 
         for update in updates.updates {
@@ -105,47 +129,52 @@ public final class AudioUpdater {
                 continue
             }
 
-            await deleteDatabaseIfNeeded(for: reciter, update: update)
+            if await deleteDatabaseIfNeeded(for: reciter, update: update) { removedDatabases += 1 }
 
-            for file in update.files {
-                deleteFileIfNeeded(for: reciter, file: file)
+            for file in update.files where deleteFileIfNeeded(for: reciter, file: file) {
+                removedAudioFiles += 1
             }
         }
 
         preferences.lastRevision = updates.currentRevision
+        return CheckResult(removedDatabases: removedDatabases, removedAudioFiles: removedAudioFiles)
     }
 
-    private func deleteFileIfNeeded(for reciter: Reciter, file: AudioUpdates.Update.File) {
+    /// Returns true when an outdated file was deleted.
+    private func deleteFileIfNeeded(for reciter: Reciter, file: AudioUpdates.Update.File) -> Bool {
         let directory = reciter.localFolder()
         let localFile = directory.appendingPathComponent(file.filename, isDirectory: false)
         if !fileSystem.fileExists(at: localFile) {
-            return
+            return false
         }
         let localMD5 = try? md5Calculator.stringMD5(for: localFile.url)
         if localMD5 == file.md5 {
-            return
+            return false
         }
         delete(localFile)
+        return true
     }
 
-    private func deleteDatabaseIfNeeded(for reciter: Reciter, update: AudioUpdates.Update) async {
+    /// Returns true when an outdated timing database was deleted.
+    private func deleteDatabaseIfNeeded(for reciter: Reciter, update: AudioUpdates.Update) async -> Bool {
         guard let dbFile = reciter.localDatabasePath, let zipFile = reciter.localZipPath else {
-            return
+            return false
         }
 
         if !fileSystem.fileExists(at: dbFile) {
             // in case we failed to unzip the file, it could contain an old version
             delete(zipFile)
-            return
+            return false
         }
 
         if await getDatabaseVersion(fileURL: dbFile.url) == update.databaseVersion {
-            return
+            return false
         }
 
         // delete the reciter timings database
         delete(dbFile)
         delete(zipFile)
+        return true
     }
 
     private func getDatabaseVersion(fileURL: URL) async -> Int? {

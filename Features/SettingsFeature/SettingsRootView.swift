@@ -23,6 +23,7 @@ struct SettingsRootView: View {
             navigateToAudioManager: { viewModel.navigateToAudioManager() },
             navigateToTranslationsList: { viewModel.navigateToTranslationsList() },
             navigateToShareSettings: { viewModel.navigateToShareSettings() },
+            navigateToMyVideos: viewModel.hasMyVideos ? { viewModel.navigateToMyVideos() } : nil,
             navigateToReadingSelector: { viewModel.navigateToReadingSelectors() },
             navigateToHelp: { viewModel.navigateToHelp() },
             navigateToAboutUs: { viewModel.navigateToAboutUs() },
@@ -42,6 +43,7 @@ private struct SettingsRootViewUI: View {
     let navigateToAudioManager: AsyncAction
     let navigateToTranslationsList: AsyncAction
     let navigateToShareSettings: AsyncAction
+    var navigateToMyVideos: AsyncAction? = nil
     let navigateToReadingSelector: AsyncAction
     let navigateToHelp: AsyncAction
     let navigateToAboutUs: AsyncAction
@@ -105,6 +107,15 @@ private struct SettingsRootViewUI: View {
                     accessory: .disclosureIndicator,
                     action: navigateToShareSettings
                 )
+
+                if let navigateToMyVideos {
+                    NoorListItem(
+                        image: .init(.videos),
+                        title: .text(lChoice(kn: "ನನ್ನ ವೀಡಿಯೊಗಳು", en: "My Videos", ar: "فيديوهاتي")),
+                        accessory: .disclosureIndicator,
+                        action: navigateToMyVideos
+                    )
+                }
             }
 
             NoorBasicSection {

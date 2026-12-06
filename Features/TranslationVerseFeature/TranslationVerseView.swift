@@ -43,6 +43,15 @@ struct TranslationVerseView: View {
     }
 
     private func shortName(for translation: Translation) -> String {
+        let lowerName = translation.fileName.lowercased()
+        if lowerName.contains("tafseer") || lowerName.contains("tafsir") {
+            switch translation.languageCode {
+            case "kn": return "ತಫ್ಸೀರ್"
+            case "en": return "Tafseer"
+            case "ar": return "التفسير"
+            default: return translation.translationName
+            }
+        }
         switch translation.languageCode {
         case "kn": return "ಕನ್ನಡ"
         case "en": return "English"

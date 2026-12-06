@@ -213,13 +213,14 @@ public final class AudioBannerViewModel: ObservableObject {
 
     private var selectedReciter: Reciter? {
         let storedSelectedReciterId = preferences.lastSelectedReciterId
-        let selectedReciter = reciters.first { $0.id == storedSelectedReciterId }
-        if selectedReciter == nil {
-            let firstReciter = reciters.first
-            logger.error("AudioBanner: couldn't find reciter \(storedSelectedReciterId) using \(String(describing: firstReciter?.id)) instead")
-            return firstReciter
+        if let exact = reciters.first(where: { $0.id == storedSelectedReciterId }) {
+            return exact
         }
-        return selectedReciter
+        let fallback = reciterRetreiver.resolveSelectedReciter(in: reciters, savedId: storedSelectedReciterId)
+        if storedSelectedReciterId != 41 {
+            logger.info("AudioBanner: reciter \(storedSelectedReciterId) unavailable, using \(String(describing: fallback?.id)) instead")
+        }
+        return fallback
     }
 
     private func onPlayingStateStopped() {

@@ -13,10 +13,12 @@ public struct AdaptiveQuranScrollView<Header: View, Footer: View, Content: View>
     // MARK: Lifecycle
 
     public init(
+        zoomable: Bool = true,
         @ViewBuilder header: () -> Header,
         @ViewBuilder footer: () -> Footer,
         @ViewBuilder content: @escaping (CGSize) -> Content
     ) {
+        self.zoomable = zoomable
         self.header = header()
         self.footer = footer()
         self.content = content
@@ -48,13 +50,21 @@ public struct AdaptiveQuranScrollView<Header: View, Footer: View, Content: View>
     @State private var footerSize: CGSize = .zero
     @State private var readableInsets: EdgeInsets = .zero
 
+    private let zoomable: Bool
     private let header: Header
     private let footer: Footer
     private let content: (CGSize) -> Content
 
     @ViewBuilder
     private func scrollView(@ViewBuilder content: () -> some View) -> some View {
-        ZoomableScrollView(content: content)
+        if zoomable {
+            ZoomableScrollView(content: content)
+        } else if #available(iOS 16.4, *) {
+            ScrollView(content: content)
+                .scrollBounceBehavior(.basedOnSize)
+        } else {
+            ScrollView(content: content)
+        }
     }
 
     private func availableContentSize(from geometry: GeometryProxy) -> CGSize {

@@ -35,7 +35,8 @@ public struct AdaptiveImageScrollView<Header: View, Footer: View>: View {
     // MARK: Public
 
     public var body: some View {
-        AdaptiveQuranScrollView {
+        // Image pages scroll like the original app: no pinch/double-tap zoom.
+        AdaptiveQuranScrollView(zoomable: false) {
             header
         } footer: {
             footer

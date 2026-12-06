@@ -10,6 +10,7 @@ import Localization
 import NoorUI
 import QuranViewFeature
 import SettingsFeature
+import SwiftUI
 import UIKit
 
 struct SettingsTabBuilder: TabBuildable {
@@ -18,7 +19,13 @@ struct SettingsTabBuilder: TabBuildable {
     func build() -> UIViewController {
         let interactor = SettingsTabInteractor(
             quranBuilder: QuranBuilder(container: container),
-            settingsBuilder: SettingsBuilder(container: container)
+            settingsBuilder: SettingsBuilder(container: container, myVideosBuilder: {
+                // Shared Share Studio gallery (same screen as Video Quran's My Videos tab).
+                if #available(iOS 16.0, *) {
+                    return UIHostingController(rootView: GeneratedVideosView())
+                }
+                return UIViewController()
+            })
         )
         let viewController = SettingsTabViewController(interactor: interactor)
         viewController.navigationBar.prefersLargeTitles = true

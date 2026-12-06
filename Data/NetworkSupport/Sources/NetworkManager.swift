@@ -33,6 +33,19 @@ public final class NetworkManager {
         }
     }
 
+    public func requestWithFallbackPaths(_ paths: [String], parameters: [(String, String)] = []) async throws -> Data {
+        precondition(!paths.isEmpty, "At least one request path is required")
+        var lastError: Error?
+        for path in paths {
+            do {
+                return try await request(path, parameters: parameters)
+            } catch {
+                lastError = error
+            }
+        }
+        throw NetworkError(error: lastError ?? NetworkError.serverNotReachable)
+    }
+
     // MARK: Internal
 
     static func request(baseURL: URL, path: String, parameters: [(String, String)] = []) -> URLRequest {
