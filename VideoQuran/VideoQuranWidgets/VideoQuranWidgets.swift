@@ -80,7 +80,7 @@ struct VQTodayWidget: Widget {
             VQTodayWidgetEntryView(entry: entry)
         }
         .configurationDisplayName("Today")
-        .description("Next prayer with a countdown, and what to read now: your plan block or Before Sleep.")
+        .description("Next prayer with a countdown, and what to read now: your plan block, Morning & Evening, or Before Sleep.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }

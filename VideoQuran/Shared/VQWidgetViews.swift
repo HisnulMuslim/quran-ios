@@ -189,6 +189,8 @@ struct VQWidgetView: View {
             .font(.caption2).foregroundStyle(VQWidgetPalette.secondary)
         case .block(_, nil):
             Text("Ready now").font(.caption2.weight(.semibold)).foregroundStyle(VQWidgetPalette.mint)
+        case .protection(let morning, _, _):
+            Text(morning ? "Until Dhuhr" : "Until Isha").font(.caption2).foregroundStyle(VQWidgetPalette.secondary)
         case .planDone:
             Label("Done", systemImage: "checkmark.circle.fill").font(.caption2.weight(.semibold)).foregroundStyle(VQWidgetPalette.mint)
         default:
@@ -199,6 +201,7 @@ struct VQWidgetView: View {
     private var focusIcon: String {
         switch state.focus {
         case .night: "moon.stars.fill"
+        case .protection(let morning, _, _): morning ? "sunrise.fill" : "sunset.fill"
         case .block, .planContinue, .startPlan: "book.fill"
         case .planDone: "checkmark.seal.fill"
         case .continueReading: "bookmark.fill"
@@ -206,13 +209,16 @@ struct VQWidgetView: View {
     }
 
     private var focusTint: Color {
-        if case .night = state.focus { return VQWidgetPalette.gold }
-        return VQWidgetPalette.mint
+        switch state.focus {
+        case .night, .protection: return VQWidgetPalette.gold
+        default: return VQWidgetPalette.mint
+        }
     }
 
     private var focusLabel: String {
         switch state.focus {
         case .night: "BEFORE SLEEP"
+        case .protection(let morning, _, _): morning ? "MORNING" : "EVENING"
         case .block, .planDone, .planContinue: "READING PLAN"
         case .continueReading: "CONTINUE"
         case .startPlan: "READING PLAN"
@@ -222,6 +228,7 @@ struct VQWidgetView: View {
     private var focusTitle: String {
         switch state.focus {
         case .night: "Recite before you sleep"
+        case .protection(let morning, _, _): morning ? "Morning Protection" : "Evening Protection"
         case .block(let block, _): block.title
         case .planDone: "Today's reading done"
         case .planContinue: "Continue your plan"
@@ -234,6 +241,7 @@ struct VQWidgetView: View {
         switch state.focus {
         case .night(let count, let minutes):
             count == 1 ? "1 recitation · ~\(minutes) min" : "\(count) recitations · ~\(minutes) min"
+        case .protection(_, let summary, _): summary
         case .block(let block, _): block.pagesLabel
         case .planDone(let pages): "\(pages) pages today · MashaAllah"
         case .planContinue(let page): "Page \(page) of 604"
@@ -247,6 +255,7 @@ struct VQWidgetView: View {
         switch state.focus {
         case .block(let block, _): block.surahSpan.isEmpty ? nil : block.surahSpan
         case .planContinue, .planDone: state.juz.map { "Juz' \($0)" }
+        case .protection(_, _, let minutes): "~\(minutes) min"
         default: nil
         }
     }
@@ -254,6 +263,7 @@ struct VQWidgetView: View {
     private var focusShort: String {
         switch state.focus {
         case .night: "Before Sleep"
+        case .protection(let morning, _, _): morning ? "Morning Protection" : "Evening Protection"
         case .block(let block, _): "\(block.prayer?.title ?? "Today") · \(block.shortPages)"
         case .planDone: "Reading done today"
         case .planContinue(let page): "Plan · p. \(page)"
@@ -264,7 +274,7 @@ struct VQWidgetView: View {
 
     private var focusAction: String? {
         switch state.focus {
-        case .night: "Recite"
+        case .night, .protection: "Recite"
         case .block, .planContinue, .continueReading: "Read"
         case .planDone: nil
         case .startPlan: "Start"

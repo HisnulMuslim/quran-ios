@@ -98,6 +98,13 @@ final class VQWidgetBridge {
             ),
             lastRead: lastPage > 1 ? .init(page: lastPage, surahName: VQKhatmahEngine.surahName(page: lastPage)) : nil,
             hijriOffset: VQSettings.shared.hijriOffset,
+            protection: .init(
+                enabled: VQProtection.shared.isEnabled, completedKeys: VQProtection.shared.completedKeys,
+                hiddenKey: VQProtection.shared.hiddenKey,
+                // Short, for the widget's narrow card: "Kursi & 3 Quls".
+                summary: VQProtection.shared.selected.map { $0 == .kursi ? "Kursi" : "3 Quls" }.joined(separator: " & "),
+                totalMinutes: VQProtection.shared.totalMinutes
+            ),
             recitations: recitations
         )
     }
@@ -142,6 +149,11 @@ final class VQWidgetBridge {
             let page = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first { $0.name == "page" }?.value.flatMap(Int.init) ?? VQSettings.shared.lastReadPage
             router.openReader(VQReaderTarget(page: min(max(page, 1), VQKhatmahEngine.totalPages)))
+        case "protection":
+            let period = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first { $0.name == "period" }?.value.flatMap(VQProtectionPeriod.init(rawValue:))
+            router.tab = .home
+            VQProtection.shared.start(period, router: router)
         case "recite":
             let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "id" }?.value
             router.tab = .home
@@ -187,7 +199,17 @@ struct VQWidgetGuideSheet: View {
     #endif
 
     private var state: VQWidgetState {
-        VQWidgetState.make(VQWidgetBridge.shared.makeSnapshot(), at: Date())
+        VQWidgetState.make(VQWidgetBridge.shared.makeSnapshot(), at: previewDate)
+    }
+
+    /// Now; in debug builds VQ_WIDGET_AT=HH:MM previews another time of today.
+    private var previewDate: Date {
+        #if DEBUG
+        if let at = ProcessInfo.processInfo.environment["VQ_WIDGET_AT"]?.split(separator: ":").compactMap({ Int($0) }), at.count == 2 {
+            return VQDayKey.date(on: Date(), minutes: at[0] * 60 + at[1])
+        }
+        #endif
+        return Date()
     }
 
     var body: some View {
@@ -262,7 +284,7 @@ struct VQWidgetGuideSheet: View {
                 }
             }
             preview(.medium, width: 338, height: 158)
-            Text("Today: medium and large add your plan block or Before Sleep, with a Read button.")
+            Text("Today: medium and large add your plan block, Before Sleep or Morning & Evening, with a Read or Recite button.")
                 .font(.caption).foregroundStyle(vq.textSecondary)
             VQPrayerTimesWidgetView(state: VQPrayerTimesState.make(VQWidgetBridge.shared.makeSnapshot(), at: Date()), size: .medium)
                 .padding(16)

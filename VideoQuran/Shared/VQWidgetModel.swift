@@ -45,6 +45,7 @@ enum VQWidgetLink {
     static let night = URL(string: "videoquran://night")!
     static let prayers = URL(string: "videoquran://prayers")!
     static func read(page: Int) -> URL { URL(string: "videoquran://read?page=\(page)")! }
+    static func protection(morning: Bool) -> URL { URL(string: "videoquran://protection?period=\(morning ? "morning" : "evening")")! }
     /// Plays a recitation routine: night, protection, ruqyah, or a My routines id.
     static func recite(_ id: String) -> URL {
         var parts = URLComponents()
@@ -144,6 +145,20 @@ struct VQWidgetSnapshot: Codable, Equatable {
         var totalMinutes: Int
     }
 
+    /// Morning & Evening Protection (VQProtection): the widget works out Fajr–Dhuhr and Asr–Isha itself.
+    struct Protection: Codable, Equatable {
+        var enabled: Bool
+        /// "2026-12-06:morning" keys recited (the app keeps the last few).
+        var completedKeys: [String]
+        var hiddenKey: String?
+        /// "Ayat al-Kursi & the three Quls".
+        var summary: String
+        var totalMinutes: Int
+
+        /// The same fallback times as VQProtection, for a location without prayer times.
+        static let fallback = (fajr: 5 * 60, dhuhr: 12 * 60, asr: 15 * 60 + 30, isha: 20 * 60)
+    }
+
     /// A row of the Recitations widget (the app's Recitations card: My routines, then the presets).
     struct Recitation: Codable, Equatable, Identifiable {
         enum Kind: String, Codable { case night, protection, ruqyah, custom }
@@ -176,6 +191,8 @@ struct VQWidgetSnapshot: Codable, Equatable {
     var lastRead: LastRead?
     /// Hijri date shift in days (nil in snapshots written before it existed).
     var hijriOffset: Int? = nil
+    /// Morning & Evening (nil in snapshots written before it existed).
+    var protection: Protection? = nil
     /// Recitations widget rows (nil in snapshots written before it existed).
     var recitations: [Recitation]? = nil
 
@@ -227,6 +244,8 @@ struct VQWidgetState {
     enum Focus {
         /// Before Sleep window is open and not yet recited or hidden.
         case night(count: Int, minutes: Int)
+        /// Morning (Fajr–Dhuhr) or Evening (Asr–Isha) Protection is open and not yet recited or hidden.
+        case protection(morning: Bool, summary: String, minutes: Int)
         /// The next reading block; `readyAt` is nil when it is due now.
         case block(VQWidgetSnapshot.Block, readyAt: Date?)
         case planDone(pagesToday: Int)
@@ -248,6 +267,7 @@ struct VQWidgetState {
     var link: URL {
         switch focus {
         case .night: VQWidgetLink.night
+        case .protection(let morning, _, _): VQWidgetLink.protection(morning: morning)
         case .block, .planDone, .planContinue, .startPlan: VQWidgetLink.plan
         case .continueReading(let last): VQWidgetLink.read(page: last.page)
         }
@@ -291,6 +311,27 @@ struct VQWidgetState {
                     focus: .night(count: night.recitationCount, minutes: night.totalMinutes),
                     juz: snapshot.plan?.currentJuz, completedPages: snapshot.plan?.completedPages
                 )
+            }
+        }
+
+        // Then Morning & Evening Protection while its window is open (time-bound too; the two never
+        // overlap Before Sleep, which opens after Isha and closes at Fajr).
+        if let protection = snapshot.protection, protection.enabled {
+            let fallback = VQWidgetSnapshot.Protection.fallback
+            let fajr = todaySchedule.fajr > 0 ? todaySchedule.fajr : fallback.fajr
+            let dhuhr = todaySchedule.dhuhr > 0 ? todaySchedule.dhuhr : fallback.dhuhr
+            let asr = todaySchedule.asr > 0 ? todaySchedule.asr : fallback.asr
+            let isha = todaySchedule.isha > 0 ? todaySchedule.isha : fallback.isha
+            let morning: Bool? = minutes >= fajr && minutes < dhuhr ? true : minutes >= asr && minutes < isha ? false : nil
+            if let morning {
+                let key = "\(todayKey):\(morning ? "morning" : "evening")"
+                if !protection.completedKeys.contains(key), key != protection.hiddenKey {
+                    return VQWidgetState(
+                        date: date, cityName: prayer.cityName, times: today, next: next, previous: previous,
+                        focus: .protection(morning: morning, summary: protection.summary, minutes: protection.totalMinutes),
+                        juz: snapshot.plan?.currentJuz, completedPages: snapshot.plan?.completedPages
+                    )
+                }
             }
         }
 
