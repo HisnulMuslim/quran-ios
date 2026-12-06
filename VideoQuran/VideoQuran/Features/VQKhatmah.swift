@@ -45,6 +45,31 @@ enum VQKhatmahPace: String, CaseIterable, Identifiable, Codable {
 
     var isGentle: Bool { self == .twoPagesDaily || self == .onePageDaily }
 
+    /// The Salahs a new gentle plan reads after, until the user picks others: Fajr for 1 page,
+    /// Fajr & Maghrib for 2 (morning and evening, usually at home; Dhuhr often falls at work).
+    var defaultSalahs: [VQPrayerSlot] {
+        switch self {
+        case .onePageDaily: [.fajr]
+        case .twoPagesDaily: [.fajr, .maghrib]
+        default: VQPrayerSlot.allCases
+        }
+    }
+
+    /// The Salahs to read after for this pace from the user's picks (in tap order): the latest
+    /// `pagesPerDay` picks, topped up from the defaults, in prayer order. All five for other paces.
+    func resolveSalahs(_ picks: [VQPrayerSlot]) -> [VQPrayerSlot] {
+        guard isGentle else { return VQPrayerSlot.allCases }
+        var chosen: [VQPrayerSlot] = []
+        for slot in picks.reversed() where !chosen.contains(slot) && chosen.count < pagesPerDay { chosen.append(slot) }
+        for slot in defaultSalahs where !chosen.contains(slot) && chosen.count < pagesPerDay { chosen.append(slot) }
+        return VQPrayerSlot.allCases.filter(chosen.contains)
+    }
+
+    /// "Fajr", "Fajr & Maghrib".
+    static func salahNames(_ salahs: [VQPrayerSlot]) -> String {
+        salahs.map(\.title).joined(separator: " & ")
+    }
+
     var title: String {
         switch self {
         case .monthly30: "30 Days"
@@ -56,8 +81,9 @@ enum VQKhatmahPace: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    func subtitle(_ style: VQKhatmahStyle) -> String {
-        switch (self, style) {
+    func subtitle(_ style: VQKhatmahStyle, salahs: [VQPrayerSlot]? = nil) -> String {
+        let names = Self.salahNames(resolveSalahs(salahs ?? defaultSalahs))
+        return switch (self, style) {
         case (.targetDate, _): "Auto-paced"
         case (.monthly30, .fiveSalah): "4 pages/Salah"
         case (.steady60, .fiveSalah): "2 pages/Salah"
@@ -65,8 +91,8 @@ enum VQKhatmahPace: String, CaseIterable, Identifiable, Codable {
         case (.monthly30, .singleDaily): "20 pages/day"
         case (.steady60, .singleDaily): "10 pages/day"
         case (.yearRound120, .singleDaily): "5 pages/day"
-        case (.twoPagesDaily, .fiveSalah): "1 page after Fajr & Dhuhr · ~10 months"
-        case (.onePageDaily, .fiveSalah): "1 page after Fajr · ~20 months"
+        case (.twoPagesDaily, .fiveSalah): "1 page after \(names) · ~10 months"
+        case (.onePageDaily, .fiveSalah): "1 page after \(names) · ~20 months"
         case (.twoPagesDaily, .singleDaily): "Gentle start · ~10 months"
         case (.onePageDaily, .singleDaily): "Gentle start · ~20 months"
         }
@@ -102,6 +128,19 @@ struct VQKhatmahPlan: Identifiable, Codable, Equatable {
     var createdAt = Date()
     var completedAt: Date?
     var targetEndDateKey = ""
+    /// Gentle paces after each Salah: the Salahs the user reads after. Optional so plans saved
+    /// before it decode; nil keeps their original Fajr (& Dhuhr).
+    var salahs: [VQPrayerSlot]?
+
+    /// The Salah each block of the day is read after, in order.
+    var readingSalahs: [VQPrayerSlot] {
+        pace.resolveSalahs(salahs ?? Array(VQPrayerSlot.allCases.prefix(pace.pagesPerDay)))
+    }
+
+    /// Block `index`'s Salah; nil for the single daily block.
+    func salah(forBlock index: Int) -> VQPrayerSlot? {
+        style == .fiveSalah ? readingSalahs[safe: index] : nil
+    }
 }
 
 /// Prayer & reminder timing shared across plans (also used by Before Sleep).
@@ -335,7 +374,7 @@ enum VQKhatmahEngine {
         let nowMinutes = Calendar.current.component(.hour, from: now) * 60 + Calendar.current.component(.minute, from: now)
 
         let blocks: [VQKhatmahBlock] = dayRanges.enumerated().map { index, range in
-            let prayer = plan.style == .fiveSalah ? VQPrayerSlot.allCases[safe: index] : settings.dailyAnchor
+            let prayer = plan.style == .fiveSalah ? plan.salah(forBlock: index) : settings.dailyAnchor
             let adhan = settings.prayerTimesEnabled ? prayer.map { schedule.minutes(for: $0) } : nil
             let reminder: Int? = {
                 if let prayer, let adhan { return reminderMinute(adhan: adhan, iqamah: settings.iqamahMinutes(prayer), buffer: settings.salahBufferMinutes) }
@@ -362,8 +401,9 @@ enum VQKhatmahEngine {
         let estDays = remaining <= 0 ? 0 : max(1, Int((Double(remaining) / Double(max(1, quota.pages))).rounded(.up)))
         let finishKey = remaining <= 0 ? "" : addDays(today, allDone ? estDays : max(0, estDays - 1))
         let juz = min(max((max(min(max(plan.currentPage, 1), totalPages) - 2, 0)) / 20 + 1, 1), 30)
+        let firstSalah = plan.readingSalahs.first ?? .fajr
         let tomorrowFajr: Int? = settings.prayerTimesEnabled ? (plan.style == .fiveSalah
-            ? reminderMinute(adhan: tomorrowSchedule.fajr, iqamah: settings.iqamahMinutes(.fajr), buffer: settings.salahBufferMinutes)
+            ? reminderMinute(adhan: tomorrowSchedule.minutes(for: firstSalah), iqamah: settings.iqamahMinutes(firstSalah), buffer: settings.salahBufferMinutes)
             : settings.dailyBlockMinutes(tomorrowSchedule)) : nil
 
         return VQKhatmahDay(
@@ -443,14 +483,14 @@ final class VQKhatmahStore: ObservableObject {
 
     // MARK: Plans
 
-    func createPlan(pace: VQKhatmahPace, style: VQKhatmahStyle, startPage: Int, name: String, targetEndDateKey: String) {
+    func createPlan(pace: VQKhatmahPace, style: VQKhatmahStyle, startPage: Int, name: String, targetEndDateKey: String, salahs: [VQPrayerSlot] = []) {
         let today = VQKhatmahEngine.dateKey()
         let resolvedName = name.trimmingCharacters(in: .whitespaces).isEmpty ? pace.defaultName(number: plans.count + 1) : name
         let start = min(max(startPage, 1), VQKhatmahEngine.totalPages)
         let target = pace == .targetDate && targetEndDateKey.isEmpty ? VQKhatmahEngine.addDays(today, 29) : targetEndDateKey
         let plan = VQKhatmahPlan(
             name: resolvedName, pace: pace, style: style, currentPage: start, dayStartPage: start,
-            activeDateKey: today, targetEndDateKey: target
+            activeDateKey: today, targetEndDateKey: target, salahs: pace.isGentle ? pace.resolveSalahs(salahs) : nil
         )
         plans = plans.map { var p = $0; p.isPaused = true; return p } + [plan]
         activePlanId = plan.id
@@ -502,6 +542,7 @@ final class VQKhatmahStore: ObservableObject {
         let today = VQKhatmahEngine.dateKey()
         updateActive {
             $0 = VQKhatmahEngine.normalize($0, today: today)
+            if pace.isGentle { $0.salahs = pace.resolveSalahs($0.salahs ?? []) }
             $0.pace = pace
             $0.dayStartPage = min(max($0.currentPage, 1), VQKhatmahEngine.totalPages)
             $0.dayCompletedAll = false
@@ -509,6 +550,11 @@ final class VQKhatmahStore: ObservableObject {
             if let targetEndDateKey { $0.targetEndDateKey = targetEndDateKey }
             else if pace == .targetDate, $0.targetEndDateKey.isEmpty { $0.targetEndDateKey = VQKhatmahEngine.addDays(today, 29) }
         }
+    }
+
+    /// Gentle paces: which Salahs to read after. Today's done blocks stay done; only their Salah changes.
+    func updateSalahs(_ picks: [VQPrayerSlot]) {
+        updateActive { $0.salahs = $0.pace.resolveSalahs(picks) }
     }
 
     func extendTarget(days: Int) {
@@ -612,7 +658,7 @@ final class VQKhatmahStore: ObservableObject {
         if completed {
             showUndo(plan, message: "Khatmah completed")
         } else if let slot = finished.max() {
-            let name = updated.style == .fiveSalah ? (VQPrayerSlot.allCases[safe: slot]?.title ?? "Block") : "Daily Block"
+            let name = updated.style == .fiveSalah ? (updated.salah(forBlock: slot)?.title ?? "Block") : "Daily Block"
             showUndo(plan, message: "\(name) marked as read")
         }
     }

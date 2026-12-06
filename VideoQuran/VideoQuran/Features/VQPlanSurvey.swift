@@ -109,6 +109,8 @@ struct VQPlanSurveyResult: Equatable {
     var minutesPerPage = 3.0
     var anchor: VQPrayerSlot?
     var customTimeMinutes: Int?
+    /// Gentle paces after each Salah: the Salahs to read 1 page after.
+    var salahs: [VQPrayerSlot] = []
 }
 
 enum VQPlanSurvey {
@@ -116,8 +118,9 @@ enum VQPlanSurvey {
     static let ladder: [VQKhatmahPace] = [.onePageDaily, .twoPagesDaily, .yearRound120, .steady60, .monthly30]
     static let minuteChoices = [5, 10, 20, 30]
 
-    static func recommend(_ answers: VQPlanSurveyAnswers, ladderOverride: Int? = nil, now: Date = Date()) -> VQPlanSurveyResult {
+    static func recommend(_ answers: VQPlanSurveyAnswers, ladderOverride: Int? = nil, salahPicks: [VQPrayerSlot] = [], now: Date = Date()) -> VQPlanSurveyResult {
         var result = recommendPace(answers, ladderOverride: ladderOverride, now: now)
+        if result.style == .fiveSalah, result.pace.isGentle { result.salahs = result.pace.resolveSalahs(salahPicks) }
         result.minutesPerPage = (answers.reading ?? .slow).minutesPerPage
         if answers.style == .singleDaily {
             result.anchor = answers.anchor
@@ -197,8 +200,7 @@ enum VQPlanSurvey {
         case .monthly30: return "4 pages after each Salah"
         case .steady60: return "2 pages after each Salah"
         case .yearRound120: return "1 page after each Salah"
-        case .twoPagesDaily: return "1 page after Fajr & Dhuhr"
-        case .onePageDaily: return "1 page after Fajr"
+        case .twoPagesDaily, .onePageDaily: return "1 page after \(VQKhatmahPace.salahNames(result.pace.resolveSalahs(result.salahs)))"
         case .targetDate: return "~\(result.pagesPerDay) pages a day, across the five Salah"
         }
     }
@@ -226,10 +228,9 @@ enum VQPlanSurvey {
         if let perSalah {
             lines.append("\(pages(perSalah)) after each Salah")
             lines.append("× 5 Salah = \(pages(perDay)) a day")
-        } else if fiveSalah, result.pace == .twoPagesDaily {
-            lines.append("1 page after Fajr + 1 after Dhuhr = 2 pages a day")
-        } else if fiveSalah, result.pace == .onePageDaily {
-            lines.append("1 page after Fajr = 1 page a day")
+        } else if fiveSalah, result.pace.isGentle {
+            let salahs = result.pace.resolveSalahs(result.salahs).map(\.title)
+            lines.append("1 page after " + salahs.joined(separator: " + 1 after ") + " = \(pages(perDay)) a day")
         } else {
             lines.append("\(result.pace == .targetDate ? "~" : "")\(pages(perDay)) a day, in one sitting")
         }
@@ -343,7 +344,7 @@ struct VQNewPlanFlow: View {
         } else {
             VQPlanSurveyView(isFirst: isFirst, onStart: { result, text in
                 let store = VQKhatmahStore.shared
-                store.createPlan(pace: result.pace, style: result.style, startPage: 1, name: "", targetEndDateKey: result.targetEndDateKey)
+                store.createPlan(pace: result.pace, style: result.style, startPage: 1, name: "", targetEndDateKey: result.targetEndDateKey, salahs: result.salahs)
                 VQPlanIntention.set(store.activePlanId, text)
                 VQPlanSurvey.applyReadAfter(result)
                 onCreated()
@@ -366,6 +367,8 @@ struct VQPlanSurveyView: View {
     @State private var step = 0
     @State private var answers = VQPlanSurveyAnswers()
     @State private var ladderOverride: Int?
+    /// Gentle paces: the Salahs picked on the result, in tap order.
+    @State private var salahPicks: [VQPrayerSlot] = []
     @State private var intention = ""
 
     private var gold: Color { vq.isDark ? vqGold : hex(0x8A6A1F) }
@@ -442,7 +445,7 @@ struct VQPlanSurveyView: View {
                         }
                     }
                 default:
-                    result(VQPlanSurvey.recommend(answers, ladderOverride: ladderOverride))
+                    result(VQPlanSurvey.recommend(answers, ladderOverride: ladderOverride, salahPicks: salahPicks))
                 }
 
                 HStack {
@@ -472,6 +475,9 @@ struct VQPlanSurveyView: View {
             case "daily":
                 answers = VQPlanSurveyAnswers(why: .khatmah, habit: .daily, reading: .fluent, style: .fiveSalah, minutes: 10)
                 step = 4
+            case "gentle":
+                answers = VQPlanSurveyAnswers(why: .reconnect, habit: .rarely, reading: .slow, style: .fiveSalah, minutes: 10)
+                step = 4
             case "isha":
                 answers = VQPlanSurveyAnswers(why: .habit, habit: .rarely, reading: .translation, style: .singleDaily, minutes: 20, anchor: .isha)
                 step = 4
@@ -495,6 +501,10 @@ struct VQPlanSurveyView: View {
                 .font(.subheadline).foregroundStyle(vq.textSecondary)
             if let note = result.note {
                 Text(note).font(.caption).foregroundStyle(gold)
+            }
+            if result.style == .fiveSalah, result.pace.isGentle {
+                VQGentleSalahPicker(pace: result.pace, selected: result.salahs) { salahPicks = $0 }
+                    .padding(.top, 6)
             }
             HStack(spacing: 8) {
                 chip("Lighter", index: result.lighterIndex)

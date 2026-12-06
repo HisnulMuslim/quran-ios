@@ -120,7 +120,7 @@ struct VQKhatmahHomeCard: View {
     }
 
     private func nextSlotName(_ day: VQKhatmahDay) -> String {
-        if day.plan.style == .fiveSalah { return "after Fajr" }
+        if day.plan.style == .fiveSalah { return "after \((day.plan.readingSalahs.first ?? .fajr).title)" }
         return store.prayer.dailyAnchor.map { "after \($0.title)" } ?? "daily block"
     }
 
@@ -512,6 +512,8 @@ struct VQKhatmahSetupForm: View {
     @State private var pace: VQKhatmahPace = .monthly30
     @State private var style: VQKhatmahStyle = .fiveSalah
     @State private var startPage = 1
+    /// Gentle paces: the Salahs picked, in tap order (VQKhatmahPace.resolveSalahs keeps the latest).
+    @State private var salahPicks: [VQPrayerSlot] = []
     @State private var target = Calendar.current.date(byAdding: .day, value: 29, to: Date()) ?? Date()
     @State private var hijri = false
 
@@ -544,7 +546,7 @@ struct VQKhatmahSetupForm: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(option.title).foregroundStyle(vq.textPrimary)
-                                Text(option.subtitle(style)).font(.caption).foregroundStyle(vq.textSecondary)
+                                Text(option.subtitle(style, salahs: salahPicks)).font(.caption).foregroundStyle(vq.textSecondary)
                             }
                             Spacer()
                             if pace == option { Image(systemName: "checkmark").fontWeight(.semibold) }
@@ -578,6 +580,8 @@ struct VQKhatmahSetupForm: View {
                 .pickerStyle(.segmented)
                 if style == .singleDaily {
                     VQDailyAnchorPicker()
+                } else if pace.isGentle {
+                    VQGentleSalahPicker(pace: pace, selected: pace.resolveSalahs(salahPicks)) { salahPicks = $0 }
                 }
             } header: {
                 Text("Schedule Style")
@@ -596,7 +600,7 @@ struct VQKhatmahSetupForm: View {
 
             Section {
                 Button {
-                    store.createPlan(pace: pace, style: style, startPage: startPage, name: name, targetEndDateKey: pace == .targetDate ? targetKey : "")
+                    store.createPlan(pace: pace, style: style, startPage: startPage, name: name, targetEndDateKey: pace == .targetDate ? targetKey : "", salahs: salahPicks)
                     VQPlanIntention.set(store.activePlanId, intention)
                     onCreated()
                 } label: {
@@ -615,6 +619,7 @@ struct VQKhatmahSetupForm: View {
             guard let prefill else { return }
             pace = prefill.pace
             style = prefill.style
+            salahPicks = prefill.salahs
             if prefill.pace == .targetDate, let date = VQKhatmahEngine.date(fromKey: prefill.targetEndDateKey) { target = date }
         }
     }
@@ -647,10 +652,13 @@ struct VQKhatmahSettingsForm: View {
                 Section("Plan") {
                     TextField("Plan Name", text: $planName).onSubmit { store.rename(planName) }
                     Picker("Reading Pace", selection: Binding(get: { plan.pace }, set: { store.updatePace($0) })) {
-                        ForEach(VQKhatmahPace.allCases) { Text("\($0.title) · \($0.subtitle(plan.style))").tag($0) }
+                        ForEach(VQKhatmahPace.allCases) { Text("\($0.title) · \($0.subtitle(plan.style, salahs: plan.salahs))").tag($0) }
                     }
                     Picker("Schedule Style", selection: Binding(get: { plan.style }, set: { store.updateStyle($0) })) {
                         ForEach(VQKhatmahStyle.allCases) { Text($0.title).tag($0) }
+                    }
+                    if plan.style == .fiveSalah, plan.pace.isGentle {
+                        VQGentleSalahPicker(pace: plan.pace, selected: plan.readingSalahs) { store.updateSalahs($0) }
                     }
                     if plan.pace == .targetDate {
                         DatePicker("Target Finish Date", selection: Binding(
@@ -749,6 +757,67 @@ struct VQKhatmahSettingsForm: View {
         .background(vq.background)
         .navigationTitle("Schedule & Prayer Settings")
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Gentle paces after each Salah: pick which Salah(s) to read 1 page after. Tap a Salah to add
+/// or remove it; the choice is saved once the count matches pages a day. Tapping another Salah
+/// when the count is full swaps out the one picked longest ago (a plain choice for 1 page a day).
+struct VQGentleSalahPicker: View {
+    let pace: VQKhatmahPace
+    let selected: [VQPrayerSlot]
+    let onChange: ([VQPrayerSlot]) -> Void
+    @Environment(\.vq) private var vq
+    /// Picks in tap order while choosing; nil shows `selected`.
+    @State private var picks: [VQPrayerSlot]?
+
+    private var current: [VQPrayerSlot] { picks ?? selected }
+    private var needed: Int { pace.pagesPerDay }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(hint).font(.subheadline).foregroundStyle(current.count < needed ? vq.textSecondary : vq.textPrimary)
+            HStack(spacing: 6) {
+                ForEach(VQPrayerSlot.allCases) { slot in
+                    let on = current.contains(slot)
+                    Button { tap(slot) } label: {
+                        Text(slot.title).font(.caption.weight(.bold)).lineLimit(1).minimumScaleFactor(0.8)
+                            .frame(maxWidth: .infinity).padding(.vertical, 9)
+                            .foregroundStyle(on ? vq.onAccentFill : vq.textPrimary)
+                            .background(on ? vq.accentFill : vq.card, in: RoundedRectangle(cornerRadius: 10))
+                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(vq.stroke, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .onChange(of: selected) { _, _ in picks = nil }
+        .onChange(of: pace) { _, _ in picks = nil }
+    }
+
+    private var hint: String {
+        let missing = needed - current.count
+        if missing > 0 { return "Pick \(missing) more Salah" }
+        return needed == 1 ? "Read 1 page after" : "Read 1 page after each of these \(needed)"
+    }
+
+    private func tap(_ slot: VQPrayerSlot) {
+        var next = current
+        if let index = next.firstIndex(of: slot) {
+            if needed == 1 { return } // 1 page: always one Salah; tap another to switch
+            next.remove(at: index)
+        } else {
+            if next.count >= needed { next.removeFirst() }
+            next.append(slot)
+        }
+        if next.count == needed {
+            picks = nil
+            onChange(next)
+        } else {
+            picks = next
+        }
     }
 }
 

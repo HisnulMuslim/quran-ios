@@ -133,6 +133,7 @@ Built on iOS first. Android still has to get it (`videoquran`; keep the same pac
 | Item | iOS source | Android |
 |---|---|---|
 | Gentle paces "2 Pages a Day" (`daily_2`) / "1 Page a Day" (`daily_1`), default name "Gentle Khatmah" | VQKhatmah | ✅ |
+| Gentle paces after each Salah: the user picks which Salah(s) to read 1 page after (survey result, setup form, plan settings); defaults Fajr (1 page) and Fajr & Maghrib (2 pages); plans saved before keep Fajr (& Dhuhr). Stored as `salahs` on the plan | VQKhatmah (`resolveSalahs`, `salah(forBlock:)`), VQGentleSalahPicker | ✅ |
 | Single daily block anchored to a Salah: "Read After" Fajr…Isha or Set Time (`dailyAnchor`, nil = fixed time); reminder after that Iqamah + buffer | VQKhatmah · VQKhatmahViews | ✅ |
 | Plan math line ("4 pages after each Salah = 1 Juz’ a day = the whole Qur’an in a month", "N Khatmahs a year", "Just 1 page a day = … months") on setup and the Home card | VQMotivation | ✅ |
 | Next landmark: "Today you reach Ayat al-Kursi" / "6 pages to Juz’ 4 · ~2 days"; also in today's reminder | VQMotivation · VQKhatmah | ✅ |
