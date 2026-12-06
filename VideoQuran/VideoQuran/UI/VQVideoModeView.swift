@@ -40,11 +40,12 @@ struct VQVideoModeView: View {
     @State private var silentCount = 0
     @State private var media: VQBackdropMedia?
     @State private var localSheet: LocalSheet?
-    @State private var night: VQNightSession?
-    /// Between Quls rounds: when the next round starts (shown with a countdown), and its task.
-    @State private var nightPauseEnds: Date?
-    @State private var nightPauseTask: Task<Void, Never>?
-    @State private var showNightComplete = false
+    @State private var recitation: VQRecitationSession?
+    /// Between rounds of an item: when the next round starts (shown with a countdown), and its task.
+    @State private var recitationPauseEnds: Date?
+    @State private var recitationPauseTask: Task<Void, Never>?
+    /// The routine just finished: its completion card is showing.
+    @State private var completedRoutine: VQRecitationRoutine?
     @State private var alignment: [Int: [Int: [Int]]] = [:]
     /// Text size when the current pinch began (Android ReelsVideoModeStage pinch-to-zoom).
     @State private var pinchStartSize: Double?
@@ -53,10 +54,10 @@ struct VQVideoModeView: View {
     @State private var reachedEnd = false
 
     private enum LocalSheet: Identifiable {
-        case backdrop, translations, saveTag([AyahNumber]), nightSettings
+        case backdrop, translations, saveTag([AyahNumber]), recitationSettings(VQRecitationSettings)
         var id: String {
             switch self {
-            case .nightSettings: "nightSettings"
+            case .recitationSettings: "recitationSettings"
             case .backdrop: "backdrop"
             case .translations: "translations"
             case .saveTag: "saveTag"
@@ -69,7 +70,7 @@ struct VQVideoModeView: View {
         _sura = State(initialValue: request.sura)
         _current = State(initialValue: request.start)
         _range = State(initialValue: request.range)
-        _night = State(initialValue: request.night)
+        _recitation = State(initialValue: request.recitation)
         #if DEBUG
         // Simulator hook: VQ_SILENT=1 opens Video Mode in Silent (Hifz / tasbih dock screenshots).
         if ProcessInfo.processInfo.environment["VQ_SILENT"] == "1" { _audioMode = State(initialValue: false) }
@@ -116,14 +117,14 @@ struct VQVideoModeView: View {
                 }
                 .padding(.bottom, 8)
 
-                if let ends = nightPauseEnds, let night, night.steps.indices.contains(night.index + 1) {
-                    let upcoming = night.steps[night.index + 1]
-                    VQNightPauseCard(round: upcoming.pass + 1, rounds: upcoming.item.passes, endsAt: ends) {
-                        goToNightStep(night.index + 1)
+                if let ends = recitationPauseEnds, let recitation, recitation.steps.indices.contains(recitation.index + 1),
+                   let item = recitation.item(at: recitation.index + 1), let note = recitation.steps[recitation.index + 1].pauseBefore.note {
+                    VQRecitationPauseCard(icon: recitation.routine.icon, note: note, round: recitation.steps[recitation.index + 1].pass + 1, rounds: item.repeats, endsAt: ends) {
+                        goToRecitationStep(recitation.index + 1)
                     }
                 }
-                if showNightComplete {
-                    VQNightCompletionCard { close() }
+                if let completedRoutine {
+                    VQRecitationCompletionCard(routine: completedRoutine) { close() }
                         .transition(.opacity)
                 }
             }
@@ -155,7 +156,7 @@ struct VQVideoModeView: View {
                 case .backdrop: VQBackdropPickerSheet()
                 case .translations: VQTranslationsSheet()
                 case .saveTag(let verses): VQSaveTagSheet(verses: verses)
-                case .nightSettings: VQNightCustomizeSheet()
+                case .recitationSettings(.beforeSleep): VQNightCustomizeSheet()
                 }
             }
             .vqThemed()
@@ -166,7 +167,7 @@ struct VQVideoModeView: View {
         }
         .task(id: settings.activeTranslationId) { await loadSura() }
         .onAppear {
-            if let night { playNightStep(night.index) } else if audioMode { startAudio(from: current) }
+            if let recitation { playRecitationStep(recitation.index) } else if audioMode { startAudio(from: current) }
             VQCommunity.shared.enter()
         }
         .onDisappear { VQCommunity.shared.leave() }
@@ -297,13 +298,13 @@ struct VQVideoModeView: View {
         .padding(.top, 6)
     }
 
-    /// While the controls are hidden: just where you are (the Before Sleep step) and how far.
+    /// While the controls are hidden: just where you are (the routine step) and how far.
     private var fullscreenHeader: some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 6) {
-                if let night, let title = night.title(at: night.index) {
+                if let recitation, let title = recitation.title(at: recitation.index) {
                     HStack(spacing: 5) {
-                        Image(systemName: "moon.fill").font(.caption2).accessibilityHidden(true)
+                        Image(systemName: recitation.routine.icon).font(.caption2).accessibilityHidden(true)
                         Text(title).font(.footnote.weight(.semibold)).lineLimit(1)
                     }
                     .foregroundStyle(vqGold)
@@ -406,9 +407,9 @@ struct VQVideoModeView: View {
                 Rectangle().fill(.white.opacity(0.12)).frame(height: 1)
             }
             if audioMode {
-                // Before Sleep shows its step here, in place of the range, so nothing covers the ayah.
-                if let night, let title = night.title(at: night.index) {
-                    nightChip(title)
+                // A routine shows its step here, in place of the range, so nothing covers the ayah.
+                if let recitation, let title = recitation.title(at: recitation.index) {
+                    recitationChip(title, session: recitation)
                 } else {
                     Text(rangeLabel)
                         .font(.caption.weight(.bold)).monospacedDigit()
@@ -555,7 +556,7 @@ struct VQVideoModeView: View {
 
     private func startAudio(from verse: AyahNumber) {
         guard audioMode else { return }
-        night = nil // the user chose something else; stop following the Before Sleep playlist
+        recitation = nil // the user chose something else; stop following the routine
         if repeatRange, !range.isEmpty {
             player.play(range, onFinished: { startAudio(from: range.first ?? verse) })
         } else {
@@ -563,99 +564,108 @@ struct VQVideoModeView: View {
         }
     }
 
-    // MARK: Before Sleep playlist
+    // MARK: Recitation routine playlist
 
-    private func playNightStep(_ index: Int) {
-        guard let night, index < night.steps.count else { return }
-        let verses = night.steps[index].segment.verses
+    private func playRecitationStep(_ index: Int) {
+        guard let recitation, index < recitation.steps.count else { return }
+        let verses = recitation.steps[index].segment.verses
         guard let first = verses.first else { return }
-        night.index = index
+        recitation.index = index
         let suraChanged = first.sura != sura
         sura = first.sura
         current = first
         range = verses
         audioMode = true
         if suraChanged { Task { await loadSura() } }
-        player.play(verses, onFinished: { nightStepFinished(index) })
+        player.play(verses, onFinished: { recitationStepFinished(index) })
     }
 
-    private func nightStepFinished(_ index: Int) {
-        guard let session = night, session.index == index else { return }
+    private func recitationStepFinished(_ index: Int) {
+        guard let session = recitation, session.index == index else { return }
         let next = index + 1
-        guard next < session.steps.count else { finishNight(); return }
-        let pause = session.steps[next].pauseBefore
-        guard pause > 0 else { playNightStep(next); return }
-        nightPauseEnds = Date().addingTimeInterval(pause)
-        nightPauseTask?.cancel()
-        nightPauseTask = Task { @MainActor in
+        guard next < session.steps.count else { finishRecitation(); return }
+        let pause = TimeInterval(session.steps[next].pauseBefore.seconds)
+        guard pause > 0 else { playRecitationStep(next); return }
+        recitationPauseEnds = Date().addingTimeInterval(pause)
+        recitationPauseTask?.cancel()
+        recitationPauseTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(pause))
-            guard !Task.isCancelled, night === session, session.index == index else { return }
-            nightPauseEnds = nil
-            playNightStep(next)
+            guard !Task.isCancelled, recitation === session, session.index == index else { return }
+            recitationPauseEnds = nil
+            playRecitationStep(next)
         }
     }
 
-    private func cancelNightPause() {
-        nightPauseTask?.cancel()
-        nightPauseTask = nil
-        nightPauseEnds = nil
+    private func cancelRecitationPause() {
+        recitationPauseTask?.cancel()
+        recitationPauseTask = nil
+        recitationPauseEnds = nil
     }
 
     /// Next / Previous / Continue: jump to a step of the list now (past the last one finishes).
-    private func goToNightStep(_ index: Int) {
-        cancelNightPause()
-        guard let night else { return }
-        if index >= night.steps.count { finishNight() } else { playNightStep(max(0, index)) }
+    private func goToRecitationStep(_ index: Int) {
+        cancelRecitationPause()
+        guard let recitation else { return }
+        if index >= recitation.steps.count { finishRecitation() } else { playRecitationStep(max(0, index)) }
     }
 
-    /// The last recitation ended: mark tonight, then a quiet completion card (Done closes Video Mode).
-    private func finishNight() {
-        cancelNightPause()
-        VQNightRecitation.shared.markCompleted(night?.nightKey)
-        night = nil
+    /// The last step ended: let the routine record it, then a quiet completion card (Done closes Video Mode).
+    private func finishRecitation() {
+        cancelRecitationPause()
+        guard let session = recitation else { return }
+        session.onComplete()
+        recitation = nil
         player.stop()
-        withAnimation { showNightComplete = true }
+        withAnimation { completedRoutine = session.routine }
     }
 
-    /// Before Sleep: Next / Previous move ayah by ayah inside the step and on to the next or previous
+    /// In a routine, Next / Previous move ayah by ayah inside the step and on to the next or previous
     /// step at its edge, never out of the list (Android MushafPageReaderScreen nightSegment).
-    private func stepNight(_ offset: Int, in session: VQNightSession) {
+    private func stepRecitation(_ offset: Int, in session: VQRecitationSession) {
         let index = session.index
         let verses = session.steps[index].segment.verses
-        cancelNightPause()
+        cancelRecitationPause()
         let target = offset > 0 ? displayed.next : displayed.previous
         guard let target, verses.contains(displayed), verses.contains(target) else {
-            goToNightStep(index + (offset > 0 ? 1 : -1))
+            goToRecitationStep(index + (offset > 0 ? 1 : -1))
             return
         }
         current = target
         if player.phase.isActive, player.playingVerses.contains(target) {
             player.skip(by: offset)
         } else {
-            player.play(Array(verses.drop { $0 != target }), onFinished: { nightStepFinished(index) })
+            player.play(Array(verses.drop { $0 != target }), onFinished: { recitationStepFinished(index) })
         }
     }
 
-    /// Tapping it opens Before Sleep settings (what to recite, when, the reminder).
-    private func nightChip(_ title: String) -> some View {
-        Button { localSheet = .nightSettings } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "moon.fill").font(.caption2).foregroundStyle(vqGold).accessibilityHidden(true)
-                Text(title).font(.caption.weight(.bold)).foregroundStyle(vqGold).lineLimit(1).minimumScaleFactor(0.8)
+    /// Tapping it opens the routine's settings (Before Sleep: what to recite, when, the reminder).
+    @ViewBuilder
+    private func recitationChip(_ title: String, session: VQRecitationSession) -> some View {
+        let label = HStack(spacing: 6) {
+            Image(systemName: session.routine.icon).font(.caption2).foregroundStyle(vqGold).accessibilityHidden(true)
+            Text(title).font(.caption.weight(.bold)).foregroundStyle(vqGold).lineLimit(1).minimumScaleFactor(0.8)
+            if session.settingsSheet != nil {
                 Image(systemName: "slider.horizontal.3").font(.caption2).foregroundStyle(vqGold).accessibilityHidden(true)
             }
         }
-        .buttonStyle(.plain)
-        .accessibilityHint("Before Sleep settings")
+        Group {
+            if let settings = session.settingsSheet {
+                Button { localSheet = .recitationSettings(settings) } label: { label }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("\(session.routine.name) settings")
+            } else {
+                label
+            }
+        }
         .padding(.horizontal, 12).padding(.vertical, 5)
         .background(.black.opacity(0.4), in: Capsule())
         .overlay(Capsule().stroke(vqGold.opacity(0.35), lineWidth: 1))
     }
 
     private func togglePlay() {
-        if let night, player.phase == .idle {
+        if let recitation, player.phase == .idle {
             // In Before Sleep, Play continues the list instead of leaving it.
-            goToNightStep(nightPauseEnds != nil ? night.index + 1 : night.index)
+            goToRecitationStep(recitationPauseEnds != nil ? recitation.index + 1 : recitation.index)
         } else if player.phase == .idle {
             startAudio(from: current)
         } else {
@@ -674,8 +684,8 @@ struct VQVideoModeView: View {
     }
 
     private func step(_ offset: Int) {
-        if let night, audioMode {
-            stepNight(offset, in: night)
+        if let recitation, audioMode {
+            stepRecitation(offset, in: recitation)
             return
         }
         let target = offset > 0 ? displayed.next : displayed.previous
@@ -703,7 +713,7 @@ struct VQVideoModeView: View {
     }
 
     private var controlsHeld: Bool {
-        localSheet != nil || nightPauseEnds != nil || showNightComplete
+        localSheet != nil || recitationPauseEnds != nil || completedRoutine != nil
     }
 
     private struct AutoHideKey: Equatable {
@@ -763,8 +773,8 @@ struct VQVideoModeView: View {
     }
 
     private func close() {
-        cancelNightPause()
-        night = nil
+        cancelRecitationPause()
+        recitation = nil
         player.stop()
         player.setSleepTimer(minutes: nil)
         dismiss()

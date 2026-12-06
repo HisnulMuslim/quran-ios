@@ -4,20 +4,12 @@
 //
 //  Before Sleep recitations (Android ReelsNightRecitation + NightRecitationHomeCard): a Home card
 //  from Isha (+ buffer) or a set time until Fajr that plays the selected Sunnah recitations in Video Mode, in a
-//  fixed order, with the three Quls repeated three times.
+//  fixed order, with the three Quls repeated three times. Playback is the recitation engine (VQRecitation).
 //
 
 import QuranKit
 import SwiftUI
 import UserNotifications
-
-struct VQNightSegment: Equatable {
-    let sura: Int
-    let startAyah: Int
-    let endAyah: Int
-
-    var verses: [AyahNumber] { VQQuranRepository.shared.verses(sura: sura, from: startAyah, to: endAyah) }
-}
 
 enum VQNightItem: String, CaseIterable, Identifiable {
     case sajdah, mulk, kursi, baqarahEnd = "baqarah_end", quls
@@ -52,56 +44,27 @@ enum VQNightItem: String, CaseIterable, Identifiable {
         }
     }
 
-    var segments: [VQNightSegment] {
+    var segments: [VQRecitationSegment] {
         switch self {
-        case .sajdah: [VQNightSegment(sura: 32, startAyah: 1, endAyah: 30)]
-        case .mulk: [VQNightSegment(sura: 67, startAyah: 1, endAyah: 30)]
-        case .kursi: [VQNightSegment(sura: 2, startAyah: 255, endAyah: 255)]
-        case .baqarahEnd: [VQNightSegment(sura: 2, startAyah: 285, endAyah: 286)]
+        case .sajdah: [VQRecitationSegment(sura: 32, startAyah: 1, endAyah: 30)]
+        case .mulk: [VQRecitationSegment(sura: 67, startAyah: 1, endAyah: 30)]
+        case .kursi: [VQRecitationSegment(sura: 2, startAyah: 255, endAyah: 255)]
+        case .baqarahEnd: [VQRecitationSegment(sura: 2, startAyah: 285, endAyah: 286)]
         case .quls: [
-                VQNightSegment(sura: 112, startAyah: 1, endAyah: 4),
-                VQNightSegment(sura: 113, startAyah: 1, endAyah: 5),
-                VQNightSegment(sura: 114, startAyah: 1, endAyah: 6),
+                VQRecitationSegment(sura: 112, startAyah: 1, endAyah: 4),
+                VQRecitationSegment(sura: 113, startAyah: 1, endAyah: 5),
+                VQRecitationSegment(sura: 114, startAyah: 1, endAyah: 6),
             ]
         }
     }
 
-    var passes: Int { self == .quls ? 3 : 1 }
-}
-
-struct VQNightStep: Equatable {
-    let segment: VQNightSegment
-    /// Breather before the step (before each repeat pass of the Quls).
-    let pauseBefore: TimeInterval
-    let item: VQNightItem
-    /// 0-based round (the Quls are recited three times).
-    let pass: Int
-}
-
-/// The playlist Video Mode follows; ends when the user plays something else.
-final class VQNightSession {
-    let steps: [VQNightStep]
-    let nightKey: String?
-    var index = 0
-
-    init(steps: [VQNightStep], nightKey: String?) {
-        self.steps = steps
-        self.nightKey = nightKey
-    }
-
-    /// "Before Sleep · 3 of 5 · Ayat al-Kursi · Round 2 of 3" (Android ReelsNightRecitation.stepTitle).
-    func title(at index: Int) -> String? {
-        guard steps.indices.contains(index) else { return nil }
-        let step = steps[index]
-        var items: [VQNightItem] = []
-        for s in steps where !items.contains(s.item) { items.append(s.item) }
-        var parts = ["Before Sleep", "\((items.firstIndex(of: step.item) ?? 0) + 1) of \(items.count)"]
-        if step.item.passes > 1 {
-            parts += ["The three Quls", "Round \(step.pass + 1) of \(step.item.passes)"]
-        } else {
-            parts.append(step.item.title)
-        }
-        return parts.joined(separator: " · ")
+    /// The item as the recitation engine plays it: the Quls three times, blowing and wiping between rounds.
+    var recitationItem: VQRecitationItem {
+        VQRecitationItem(
+            id: rawValue, title: title, roundTitle: self == .quls ? "The three Quls" : nil, reference: reference,
+            approxMinutes: approxMinutes, segments: segments,
+            repeats: self == .quls ? 3 : 1, pause: self == .quls ? .blow(seconds: VQRecitationPause.blowSeconds) : .none
+        )
     }
 }
 
@@ -116,8 +79,6 @@ final class VQNightRecitation: ObservableObject {
     static let shared = VQNightRecitation()
 
     static let bufferOptions = [30, 60, 90, 120]
-    /// Time to blow into the hands and wipe over the body; shown with a countdown and "Continue".
-    static let qulsPassPause: TimeInterval = 8
     static let reminderPrefix = "vq.night.reminder."
     static let defaultFixedMinutes = 22 * 60
     private static let fallbackIsha = VQNightWindow.fallbackIsha
@@ -298,21 +259,22 @@ final class VQNightRecitation: ObservableObject {
         }
     }
 
-    static func buildPlaylist(_ items: [VQNightItem]) -> [VQNightStep] {
-        VQNightItem.allCases.filter(items.contains).flatMap { item in
-            (0 ..< item.passes).flatMap { pass in
-                item.segments.enumerated().map { index, segment in
-                    VQNightStep(segment: segment, pauseBefore: pass > 0 && index == 0 ? qulsPassPause : 0, item: item, pass: pass)
-                }
-            }
-        }
+    /// Before Sleep as a routine, in the fixed Sunnah order.
+    var routine: VQRecitationRoutine {
+        VQRecitationRoutine(
+            name: "Before Sleep", icon: "moon.fill",
+            items: VQNightItem.allCases.filter(selected.contains).map(\.recitationItem),
+            completion: .sleepDua
+        )
     }
 
     func start(router: VQRouter) {
-        let steps = Self.buildPlaylist(selected)
-        guard let first = steps.first?.segment.verses.first else { return }
-        let session = VQNightSession(steps: steps, nightKey: currentNightKey())
-        router.openVideoMode(VQVideoModeRequest(start: first, range: steps[0].segment.verses, night: session))
+        let nightKey = currentNightKey()
+        let session = VQRecitationSession(routine: routine, settingsSheet: .beforeSleep) {
+            VQNightRecitation.shared.markCompleted(nightKey)
+        }
+        guard let first = session.steps.first?.segment.verses.first else { return }
+        router.openVideoMode(VQVideoModeRequest(start: first, range: session.steps[0].segment.verses, recitation: session))
     }
 }
 
@@ -520,75 +482,5 @@ struct VQNightCustomizeSheet: View {
         }
         .tint(vq.isDark ? hex(0x6FD3B8) : vq.accent)
         .presentationDetents([.large])
-    }
-}
-
-// MARK: - Video Mode: pause between Quls rounds, completion
-
-/// Between rounds of the three Quls: the Sunnah action and a countdown, so the silence never looks
-/// like the end. Android: NightQulsPauseCard.
-struct VQNightPauseCard: View {
-    let round: Int
-    let rounds: Int
-    let endsAt: Date
-    let onContinue: () -> Void
-
-    var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "moon.fill").font(.title2).foregroundStyle(vqGold).accessibilityHidden(true)
-            Text("Blow into your hands and wipe over your body")
-                .font(.headline).multilineTextAlignment(.center)
-            TimelineView(.periodic(from: .now, by: 0.5)) { context in
-                let seconds = max(0, Int(ceil(endsAt.timeIntervalSince(context.date))))
-                Text("Round \(round) of \(rounds) starts in \(seconds)")
-                    .font(.subheadline).foregroundStyle(.white.opacity(0.75)).monospacedDigit()
-            }
-            Button("Continue", action: onContinue)
-                .font(.subheadline.weight(.bold)).foregroundStyle(vqGold)
-                .padding(.top, 4)
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 22).padding(.vertical, 20)
-        .frame(maxWidth: 420)
-        .background(hex(0x0B2A23), in: RoundedRectangle(cornerRadius: 22))
-        .overlay(RoundedRectangle(cornerRadius: 22).stroke(vqGold.opacity(0.35), lineWidth: 1))
-        .padding(.horizontal, 28)
-    }
-}
-
-/// After the last recitation: a quiet card with the sleeping dua. Nothing plays and nothing moves
-/// on its own; Done closes Video Mode. Android: NightCompletionCard.
-struct VQNightCompletionCard: View {
-    let onDone: () -> Void
-
-    var body: some View {
-        ZStack {
-            Color.black.opacity(0.72).ignoresSafeArea()
-                .contentShape(Rectangle()).onTapGesture {}
-            VStack(spacing: 0) {
-                Image(systemName: "moon.fill").font(.largeTitle).foregroundStyle(vqGold).accessibilityHidden(true)
-                Text("Before Sleep complete").font(.title3.weight(.bold)).padding(.top, 10)
-                Text("بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا")
-                    .font(.system(size: 26)).multilineTextAlignment(.center).padding(.top, 18)
-                Text("Bismika Allāhumma amūtu wa aḥyā")
-                    .font(.subheadline).italic().foregroundStyle(vqGold).padding(.top, 6)
-                Text("In Your name, O Allah, I die and I live.")
-                    .font(.subheadline).foregroundStyle(.white.opacity(0.8)).multilineTextAlignment(.center).padding(.top, 4)
-                Text("Al-Bukhari 6324").font(.caption2).foregroundStyle(.white.opacity(0.5)).padding(.top, 4)
-                Button(action: onDone) {
-                    Text("Done").font(.headline).frame(maxWidth: .infinity).frame(height: 48)
-                        .background(vqGold, in: RoundedRectangle(cornerRadius: 14))
-                        .foregroundStyle(hex(0x07221C))
-                }
-                .buttonStyle(.plain)
-                .padding(.top, 22)
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 24).padding(.vertical, 26)
-            .frame(maxWidth: 440)
-            .background(hex(0x0B2A23), in: RoundedRectangle(cornerRadius: 26))
-            .overlay(RoundedRectangle(cornerRadius: 26).stroke(vqGold.opacity(0.35), lineWidth: 1))
-            .padding(.horizontal, 24)
-        }
     }
 }

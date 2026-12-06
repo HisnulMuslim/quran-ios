@@ -39,16 +39,16 @@ struct VQVideoModeRequest: Identifiable {
     let sura: Sura
     let start: AyahNumber
     let range: [AyahNumber]
-    /// Before Sleep playlist to follow, step by step.
-    let night: VQNightSession?
+    /// Recitation routine (Before Sleep, …) to follow, step by step.
+    let recitation: VQRecitationSession?
     /// Called once when the last ayah of `range` is reached (Friday Al-Kahf marks itself done).
     let onReachEnd: (@MainActor () -> Void)?
 
-    init(start: AyahNumber, range: [AyahNumber]? = nil, night: VQNightSession? = nil, onReachEnd: (@MainActor () -> Void)? = nil) {
+    init(start: AyahNumber, range: [AyahNumber]? = nil, recitation: VQRecitationSession? = nil, onReachEnd: (@MainActor () -> Void)? = nil) {
         sura = start.sura
         self.start = start
         self.range = range ?? [start]
-        self.night = night
+        self.recitation = recitation
         self.onReachEnd = onReachEnd
     }
 }
