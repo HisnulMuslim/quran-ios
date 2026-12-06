@@ -29,6 +29,11 @@ struct VQQuranHomeView: View {
     @State private var query = ""
     @State private var results: [VQSearchResult] = []
     @State private var searchRunning = false
+    // Hoisted above List so Daily Verse preloads when Today opens and survives scrolling without a spinner jump.
+    @State private var dailyVerseOverride: VQVerseEntry?
+    @State private var dailyVerseAyahs: [VQAyah] = []
+
+    private var activeDailyVerse: VQVerseEntry? { dailyVerseOverride ?? feed.todaysVerse }
 
     private let sections: [VQJuzSection] = VQJuzSection.all()
     private var nightKey: String? {
@@ -192,6 +197,25 @@ struct VQQuranHomeView: View {
                     } footer: {
                         if khatmah.activePlan == nil { VQCommunityLine() }
                     }
+                    // The Daily Verse: fresh each day, right after the core reading cards.
+                    if let entry = activeDailyVerse {
+                        Section {
+                            VQDailyVerseCard(
+                                entry: entry,
+                                label: dailyVerseOverride == nil ? feed.todaysLabel : "DAILY VERSE",
+                                ayahs: dailyVerseAyahs,
+                                onShuffle: { dailyVerseOverride = VQDailyVerseFeed.shared.randomVerse() }
+                            )
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                        }
+                    }
+                    // The active recitation routines, to play any time; All recitations opens the full page.
+                    Section {
+                        VQRecitationsCard()
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
+                    }
                     // Journey, with Saved & Tags beside it once anything is saved.
                     if saved.items.isEmpty {
                         Section {
@@ -227,20 +251,6 @@ struct VQQuranHomeView: View {
                             VQNotificationAskRow().listRowBackground(vq.card)
                         }
                     }
-                    // The Daily Verse: new each day, so it leads the routines that can be played any time.
-                    if let entry = feed.todaysVerse {
-                        Section {
-                            VQDailyVerseCard(entry: entry, label: feed.todaysLabel)
-                                .listRowInsets(EdgeInsets())
-                                .listRowBackground(Color.clear)
-                        }
-                    }
-                    // The active recitation routines, to play any time; All recitations opens the full page.
-                    Section {
-                        VQRecitationsCard()
-                            .listRowInsets(EdgeInsets())
-                            .listRowBackground(Color.clear)
-                    }
                     // Done tonight: a single line below the reading cards.
                     if let nightKey, night.isDone(nightKey: nightKey) { nightSection(nightKey) }
                     if let fridayKey, friday.isDone(fridayKey) { fridaySection(fridayKey) }
@@ -260,6 +270,11 @@ struct VQQuranHomeView: View {
                 }
             }
             .task(id: query) { await runSearch() }
+            .task(id: "\(mode == .home)-\(activeDailyVerse?.id ?? "")-\(settings.activeTranslationId ?? -1)") {
+                guard mode == .home, let entry = activeDailyVerse else { return }
+                let verses = VQQuranRepository.shared.verses(sura: entry.sura, from: entry.startAyah, to: entry.endAyah)
+                dailyVerseAyahs = (try? await VQQuranRepository.shared.ayahs(verses, translationId: settings.activeTranslationId)) ?? []
+            }
             .onAppear { VQCommunity.shared.refreshIfStale() }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
                 VQCommunity.shared.refreshIfStale()
@@ -614,18 +629,17 @@ struct VQSurahRow: View {
 struct VQDailyVerseCard: View {
     let entry: VQVerseEntry
     let label: String
+    let ayahs: [VQAyah]
+    let onShuffle: () -> Void
 
     @EnvironmentObject private var router: VQRouter
     @EnvironmentObject private var settings: VQSettings
     @EnvironmentObject private var player: VQAudioPlayer
     @Environment(\.vq) private var vq
-    @State private var ayahs: [VQAyah] = []
-    @State private var shownEntry: VQVerseEntry?
     @ObservedObject private var reminder = VQDailyReminder.shared
 
-    private var current: VQVerseEntry { shownEntry ?? entry }
     private var verses: [AyahNumber] {
-        VQQuranRepository.shared.verses(sura: current.sura, from: current.startAyah, to: current.endAyah)
+        VQQuranRepository.shared.verses(sura: entry.sura, from: entry.startAyah, to: entry.endAyah)
     }
 
     private var isPlayingThis: Bool {
@@ -636,7 +650,7 @@ struct VQDailyVerseCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 6) {
-                Text(shownEntry == nil ? label : "DAILY VERSE")
+                Text(label)
                     .font(.system(size: 10, weight: .bold))
                     .tracking(0.4)
                     .lineLimit(1)
@@ -647,20 +661,20 @@ struct VQDailyVerseCard: View {
                 Spacer()
                 circleButton(isPlayingThis && player.phase == .playing ? "pause.fill" : "play.fill", "Listen") {
                     if isPlayingThis { player.togglePlayPause() } else {
-                        player.play(verses, reciterId: player.reciterId(forFeedQari: current.qariId))
+                        player.play(verses, reciterId: player.reciterId(forFeedQari: entry.qariId))
                     }
                 }
                 circleButton(reminder.isEnabled ? "bell.fill" : "bell", "Toggle daily verse reminder") {
                     Task { router.showToast(await reminder.setEnabled(!reminder.isEnabled)) }
                 }
                 circleButton("arrow.clockwise", "Another verse") {
-                    shownEntry = VQDailyVerseFeed.shared.randomVerse()
+                    onShuffle()
                 }
             }
 
-            Button { router.openReader(sura: current.sura, ayah: current.startAyah, select: true) } label: {
+            Button { router.openReader(sura: entry.sura, ayah: entry.startAyah, select: true) } label: {
                 HStack(spacing: 3) {
-                    Text("\(VQSurahNames.english(current.sura)) • \(current.reference)")
+                    Text("\(VQSurahNames.english(entry.sura)) • \(entry.reference)")
                     Image(systemName: "chevron.right").font(.caption2.weight(.bold))
                 }
                 .font(.system(size: 15, weight: .semibold))
@@ -700,8 +714,8 @@ struct VQDailyVerseCard: View {
                     VQShare.present(
                         verses: verses,
                         asVideo: true,
-                        reciterId: player.reciterId(forFeedQari: current.qariId),
-                        backgroundId: current.backgroundId
+                        reciterId: player.reciterId(forFeedQari: entry.qariId),
+                        backgroundId: entry.backgroundId
                     )
                 }) {
                     Label("Share as Video", systemImage: "film")
@@ -711,9 +725,6 @@ struct VQDailyVerseCard: View {
         .padding(16)
         .background(vq.card, in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(vq.stroke, lineWidth: 1))
-        .task(id: "\(current.id)-\(settings.activeTranslationId ?? -1)") {
-            ayahs = (try? await VQQuranRepository.shared.ayahs(verses, translationId: settings.activeTranslationId)) ?? []
-        }
     }
 
     private func circleButton(_ icon: String, _ label: String, action: @escaping () -> Void) -> some View {
