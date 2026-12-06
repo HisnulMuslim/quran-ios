@@ -20,7 +20,9 @@ Status: ✅ matches Android · 🟡 partial · ⬜ not started
 | App Theme | System / Light / Dark | ✅ |
 | Onboarding | Choose Your Quran Language, 2-column grid, Arabic Only tile, Download & Continue | ✅ |
 
-## 2. Quran (home) tab
+## 2. Today and Quran tabs
+
+4 tabs: **Today · Quran · For You · My Videos**. Today holds every home card below; Quran is the Juz'-grouped surah index alone. Readers opened from cards, notifications and widgets return to Today; from the index, to Quran.
 | Item | Android | Status |
 |---|---|---|
 | Top bar | Video Quran · Save/Tag · Search · Languages (`EN` pill) · Appearance · More | ✅ |
@@ -145,3 +147,4 @@ Built on iOS first. Android still has to get it (`videoquran`; keep the same pac
 | Journey: month calendar (Gregorian + Hijri) of days; This Month’s Recap card (kept ayah, days, surahs) shared as image, ayah as video | VQMonthlyRecap | ✅ |
 | Community counts (backend `VideoQuranCommunity` module, `https://api.hisnulmuslimdua.com/api/vq/`): heartbeat every 60 s while Reader / Video Mode is on screen, ayahs batched to `ayahs-read`, Al-Kahf `kahf_complete`; "N reading the Qur’an now" (≥ 20) else "Together today: N ayahs read" (≥ 500), "N read Al-Kahf today" (≥ 10); hidden when unreachable | VQCommunity | ✅ (`platform: "android"`) |
 | Home row "My Qur’an Journey" below Prayer Times: "N days this month · M of 114 surahs" (surahs once there are any; empty: "Your journey starts with a single ayah"), compact week dots when no Reading Plan card is showing; opens the Journey. Built on Android first (`JourneyHomeRow`) | VQJournal (`VQJourneyHomeRow`) · VQQuranHomeView | ✅ |
+| 4 tabs (Today · Quran · For You · My Videos): home cards on Today plus a "Read the Qur'an" card (114 surahs · 30 juz' · 604 pages; Browse Surahs → Quran tab, Jump to Ayah), surah index alone on Quran (title "Quran"); each tab its own reader stack; Prayer Times page on Today. Built on Android first (`ReelsHomeTab.HOME`, `ReadQuranHomeCard`) | VQRootView · VQRouter (`homePath`) · VQQuranHomeView (`mode`, `VQReadQuranCard`) | ✅ |

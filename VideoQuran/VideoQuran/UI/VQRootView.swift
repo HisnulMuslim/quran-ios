@@ -2,7 +2,7 @@
 //  VQRootView.swift
 //  VideoQuran
 //
-//  Port of ReelsAppRoot: Quran · For You · My Videos, onboarding, app-level sheets and Video Mode.
+//  Port of ReelsAppRoot: Today · Quran · For You · My Videos, onboarding, app-level sheets and Video Mode.
 //
 
 import QuranKit
@@ -17,7 +17,10 @@ struct VQRootView: View {
 
     var body: some View {
         TabView(selection: $router.tab) {
-            VQQuranHomeView()
+            VQQuranHomeView(mode: .home)
+                .tabItem { Label("Today", systemImage: "house") }
+                .tag(VQTab.home)
+            VQQuranHomeView(mode: .quran)
                 .tabItem { Label("Quran", systemImage: "book.pages") }
                 .tag(VQTab.quran)
             VQForYouView()
@@ -60,7 +63,7 @@ struct VQRootView: View {
     }
 
     #if DEBUG
-    /// Simulator hook: `VQ_OPEN_SURA=18 VQ_OPEN_AYAH=10 VQ_PLAY=1 VQ_VIDEO=1 VQ_TAB=forYou|myVideos
+    /// Simulator hook: `VQ_OPEN_SURA=18 VQ_OPEN_AYAH=10 VQ_PLAY=1 VQ_VIDEO=1 VQ_TAB=quran|forYou|myVideos
     /// VQ_SHEET=saved|jump|settings|reading|translations`.
     private func applyDebugLaunchRoute() {
         let env = ProcessInfo.processInfo.environment
@@ -77,6 +80,7 @@ struct VQRootView: View {
             }
         }
         switch env["VQ_TAB"] {
+        case "quran": router.tab = .quran
         case "forYou": router.tab = .forYou
         case "myVideos": router.tab = .myVideos
         default: break

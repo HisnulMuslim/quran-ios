@@ -169,7 +169,7 @@ struct VQPrayerTimesPage: View {
     private func nightLine(done: Bool, label: String, indent: Bool) -> some View {
         readingLine(icon: "moon.fill", text: label, action: done ? nil : "Recite", tint: gold, indent: indent) {
             dismiss()
-            VQRouter.shared.tab = .quran
+            VQRouter.shared.tab = .home
             VQNightRecitation.shared.start(router: VQRouter.shared)
         }
     }

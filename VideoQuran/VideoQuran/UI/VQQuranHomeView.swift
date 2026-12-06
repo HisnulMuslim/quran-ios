@@ -3,12 +3,15 @@
 //  VideoQuran
 //
 //  Port of ReelsIndexShell / ReelsSurahsIndexContent / DailyVerseCard / ReelsSearchResultsContent.
+//  One view, two tabs: Today (the home cards) and Quran (the Juz'-grouped surah index).
 //
 
 import QuranKit
 import SwiftUI
 
 struct VQQuranHomeView: View {
+    /// `.home` shows the cards, `.quran` the surah index.
+    let mode: VQTab
     @EnvironmentObject private var router: VQRouter
     @EnvironmentObject private var settings: VQSettings
     @StateObject private var feed = VQDailyVerseFeed.shared
@@ -60,11 +63,15 @@ struct VQQuranHomeView: View {
 
     private var isQuerying: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
+    private var path: Binding<[VQReaderTarget]> { mode == .quran ? $router.quranPath : $router.homePath }
+
     var body: some View {
-        NavigationStack(path: $router.quranPath) {
+        NavigationStack(path: path) {
             List {
                 if isQuerying {
                     searchContent
+                } else if mode == .quran {
+                    surahIndex
                 } else {
                     // Before Sleep is time-bound, so while it is pending it comes first.
                     if let nightKey, !night.isDone(nightKey: nightKey) { nightSection(nightKey) }
@@ -92,6 +99,11 @@ struct VQQuranHomeView: View {
                         } footer: {
                             VQCommunityLine()
                         }
+                    }
+                    Section {
+                        VQReadQuranCard()
+                            .listRowInsets(EdgeInsets())
+                            .listRowBackground(Color.clear)
                     }
                     Section {
                         Button { router.openPrayerTimes() } label: {
@@ -135,25 +147,13 @@ struct VQQuranHomeView: View {
                                 .listRowBackground(Color.clear)
                         }
                     }
-                    ForEach(sections) { section in
-                        Section {
-                            ForEach(section.surahs) { surah in
-                                NavigationLink(value: VQReaderTarget(page: surah.sura.page.pageNumber)) {
-                                    VQSurahRow(surah: surah)
-                                }
-                                .listRowBackground(vq.card)
-                            }
-                        } header: {
-                            VQJuzHeader(section: section)
-                        }
-                    }
                 }
             }
             .listStyle(.insetGrouped)
             .listSectionSpacing(.compact)
             .scrollContentBackground(.hidden)
             .background(vq.background)
-            .navigationTitle("Video Quran")
+            .navigationTitle(mode == .quran ? "Quran" : "Video Quran")
             .searchable(text: $query, prompt: "Search Surah, word, or 2:255…")
             .autocorrectionDisabled()
             .searchSuggestions {
@@ -185,8 +185,24 @@ struct VQQuranHomeView: View {
             .navigationDestination(for: VQReaderTarget.self) { target in
                 VQReaderView(target: target)
             }
-            .navigationDestination(isPresented: $router.showPrayerTimes) {
+            .navigationDestination(isPresented: mode == .home ? $router.showPrayerTimes : .constant(false)) {
                 VQPrayerTimesPage()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var surahIndex: some View {
+        ForEach(sections) { section in
+            Section {
+                ForEach(section.surahs) { surah in
+                    NavigationLink(value: VQReaderTarget(page: surah.sura.page.pageNumber)) {
+                        VQSurahRow(surah: surah)
+                    }
+                    .listRowBackground(vq.card)
+                }
+            } header: {
+                VQJuzHeader(section: section)
             }
         }
     }
@@ -298,7 +314,7 @@ struct VQSearchSuggestions: View {
                 Button {
                     guard let verse = VQQuranRepository.shared.verse(sura: pick.sura, ayah: pick.ayah) else { return }
                     dismissSearch()
-                    router.quranPath = [VQReaderTarget(verse: verse, select: true)]
+                    router.openReader(VQReaderTarget(verse: verse, select: true))
                 } label: {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -315,6 +331,52 @@ struct VQSearchSuggestions: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Read the Qur'an
+
+/// Android ReadQuranHomeCard: the way from Today into the full index (Quran tab) and Jump to Ayah.
+struct VQReadQuranCard: View {
+    @EnvironmentObject private var router: VQRouter
+    @Environment(\.vq) private var vq
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: "book.pages.fill")
+                    .font(.title3)
+                    .foregroundStyle(vq.isDark ? vq.textPrimary : vq.accent)
+                    .frame(width: 40, height: 40)
+                    .background(vq.pillBg, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Read the Qur'an").font(.headline).foregroundStyle(vq.textPrimary)
+                    Text("114 surahs · 30 juz' · 604 pages").font(.caption).foregroundStyle(vq.textSecondary)
+                }
+            }
+            HStack(spacing: 8) {
+                Button { router.tab = .quran } label: {
+                    Text("Browse Surahs")
+                        .font(.subheadline.weight(.bold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                        .foregroundStyle(vq.onAccentFill)
+                        .background(vq.accentFill, in: RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+                Button { router.sheet = .jump(nil) } label: {
+                    Text("Jump to Ayah")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 16).padding(.vertical, 11)
+                        .foregroundStyle(vq.textPrimary)
+                        .overlay(RoundedRectangle(cornerRadius: 12).stroke(vq.stroke, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(14)
+        .background(vq.card, in: RoundedRectangle(cornerRadius: 16))
     }
 }
 

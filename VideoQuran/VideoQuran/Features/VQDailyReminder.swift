@@ -169,7 +169,7 @@ final class VQNotificationHandler: NSObject, UNUserNotificationCenterDelegate {
                 return
             }
             if id.hasPrefix(VQFriday.reminderPrefix) {
-                router.tab = .quran
+                router.tab = .home
                 if id.hasPrefix(VQFriday.reminderPrefix + "kahf.") { VQFriday.shared.start(router: router) }
                 return
             }

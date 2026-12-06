@@ -11,8 +11,9 @@ import QuranViewFeature
 import SwiftUI
 import UIKit
 
+/// Android ReelsHomeTab: Today (home cards) · Quran (surah index) · For You · My Videos.
 enum VQTab: Hashable {
-    case quran, forYou, myVideos
+    case home, quran, forYou, myVideos
 }
 
 /// Opens the reader on the page containing `ayah`, or on `page`.
@@ -112,9 +113,11 @@ struct VQToastAction {
 final class VQRouter: ObservableObject {
     static let shared = VQRouter()
 
-    @Published var tab: VQTab = .quran
+    @Published var tab: VQTab = .home
+    /// Each tab has its own navigation stack: the reader opens on Today, or on Quran from its index.
+    @Published var homePath: [VQReaderTarget] = []
     @Published var quranPath: [VQReaderTarget] = []
-    /// The Prayer Times page, pushed on the Quran tab (Home row, Settings, widgets).
+    /// The Prayer Times page, pushed on the Today tab (Home row, Settings, widgets).
     @Published var showPrayerTimes = false
     @Published var sheet: VQSheet?
     /// The reader turns to this page (Next Block from the completion sheet).
@@ -124,12 +127,19 @@ final class VQRouter: ObservableObject {
     /// Optional button on the current toast (e.g. "Undo"); such toasts stay up longer and take taps.
     @Published private(set) var toastAction: VQToastAction?
 
+    /// Opens the reader on the Quran tab when it is showing, otherwise on Today
+    /// (cards, notifications, widgets: Android returns them to Today too).
     func openReader(_ target: VQReaderTarget) {
-        tab = .quran
+        if tab != .quran { tab = .home }
         sheet = nil
         showPrayerTimes = false
-        if let current = quranPath.last, current.page == target.page, target.highlight == nil { return }
-        quranPath = [target]
+        if tab == .quran {
+            if let current = quranPath.last, current.page == target.page, target.highlight == nil { return }
+            quranPath = [target]
+        } else {
+            if let current = homePath.last, current.page == target.page, target.highlight == nil { return }
+            homePath = [target]
+        }
     }
 
     func openReader(sura: Int, ayah: Int = 1, select: Bool = false) {
@@ -139,10 +149,10 @@ final class VQRouter: ObservableObject {
 
     /// A page of its own (Android: the full-screen ReelsPrayerTimesSheet), not a sheet.
     func openPrayerTimes() {
-        tab = .quran
+        tab = .home
         sheet = nil
         videoMode = nil
-        quranPath = []
+        homePath = []
         showPrayerTimes = true
     }
 

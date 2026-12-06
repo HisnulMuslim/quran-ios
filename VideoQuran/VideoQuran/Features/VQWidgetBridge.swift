@@ -107,11 +107,11 @@ final class VQWidgetBridge {
             if let block = VQKhatmahStore.shared.isActive ? VQKhatmahStore.shared.today()?.nextPending : nil {
                 router.openReader(VQReaderTarget(page: block.resumePage))
             } else {
-                router.tab = .quran
+                router.tab = .home
                 router.sheet = .khatmah
             }
         case "night":
-            router.tab = .quran
+            router.tab = .home
             VQNightRecitation.shared.start(router: router)
         case "read":
             let page = URLComponents(url: url, resolvingAgainstBaseURL: false)?
