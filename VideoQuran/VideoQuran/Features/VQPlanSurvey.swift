@@ -268,6 +268,24 @@ enum VQPlanSurvey {
     /// The well-known way, offered gently when the suggestion is lighter: 4 pages after each Salah.
     static func popularWayMinutes(_ minutesPerPage: Double) -> Int { Int((4 * minutesPerPage).rounded(.up)) }
 
+    enum FourPagesOffer { case none, ramadan, regular, gentle }
+
+    /// Ramadan, or the last two weeks of Sha'ban before it (Hijri).
+    static func isRamadanSeason(_ now: Date = Date()) -> Bool {
+        let h = Calendar(identifier: .islamicUmmAlQura).dateComponents([.month, .day], from: now)
+        return h.month == 9 || (h.month == 8 && (h.day ?? 0) >= 15)
+    }
+
+    /// How to offer "4 pages after each Salah": the main card in Ramadan (or for "Prepare for
+    /// Ramadan"), "the way many finish every month" for regular readers, and a gentle
+    /// "when you're ready" for everyone else. Nothing when the plan already is that.
+    static func fourPagesOffer(_ answers: VQPlanSurveyAnswers, _ result: VQPlanSurveyResult, now: Date = Date()) -> FourPagesOffer {
+        if result.pace == .monthly30 && result.style == .fiveSalah { return .none }
+        if answers.why == .ramadan || isRamadanSeason(now) { return .ramadan }
+        let regular = (answers.habit == .daily || answers.habit == .fewAWeek) && answers.why != .reconnect
+        return regular ? .regular : .gentle
+    }
+
     /// "Once a day": the survey's Read After choice goes into the existing anchor / reminder time.
     @MainActor static func applyReadAfter(_ result: VQPlanSurveyResult) {
         guard result.style == .singleDaily else { return }
@@ -488,6 +506,26 @@ struct VQPlanSurveyView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(vq.card, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(vq.stroke, lineWidth: 1))
+        let offer = VQPlanSurvey.fourPagesOffer(answers, result)
+        let fourPagesMinutes = VQPlanSurvey.popularWayMinutes(result.minutesPerPage)
+        // Ramadan: the 4-pages Khatmah is the main offer, for everyone.
+        if offer == .ramadan {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("KHATMAH IN RAMADAN").font(.caption2.weight(.bold)).tracking(0.8).foregroundStyle(gold)
+                Text("4 pages after each Salah × 5 = 20 pages = 1 Juz’ a day").font(.body.weight(.semibold)).foregroundStyle(vq.textPrimary)
+                Text("30 days of Ramadan = the whole Qur’an").font(.body.weight(.semibold)).foregroundStyle(vq.textPrimary)
+                Text(VQPlanSurvey.isRamadanSeason()
+                     ? "For you, ~\(fourPagesMinutes) min after each Salah."
+                     : "For you, ~\(fourPagesMinutes) min after each Salah. Create it just before Ramadan, or try it now to get used to it.")
+                    .font(.footnote).foregroundStyle(vq.textSecondary)
+                primary("Try it", enabled: true) { tryFourPages() }
+                    .padding(.top, 4)
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(vq.card, in: RoundedRectangle(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(gold.opacity(0.7), lineWidth: 1.2))
+        }
         // How it adds up, step by step.
         VStack(alignment: .leading, spacing: 6) {
             Text("HOW IT ADDS UP").font(.caption2.weight(.bold)).tracking(0.8).foregroundStyle(gold)
@@ -503,18 +541,16 @@ struct VQPlanSurveyView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(vq.card, in: RoundedRectangle(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).stroke(vq.stroke, lineWidth: 1))
-        // The well-known way, offered (never pushed) to people already reading regularly.
-        let isPopularWay = result.pace == .monthly30 && result.style == .fiveSalah
-        let readsRegularly = answers.habit == .daily || answers.habit == .fewAWeek
-        if !isPopularWay, readsRegularly, answers.why != .reconnect {
+        // Outside Ramadan: an invitation, worded for how the user reads now.
+        if offer == .regular || offer == .gentle {
+            let regular = offer == .regular
             VStack(alignment: .leading, spacing: 4) {
-                Text("The way many finish every month").font(.subheadline.weight(.bold)).foregroundStyle(gold)
-                Text("4 pages after each Salah × 5 = 20 pages = 1 Juz’ a day = the whole Qur’an in 30 days. For you, ~\(VQPlanSurvey.popularWayMinutes(result.minutesPerPage)) min after each Salah.")
+                Text(regular ? "The way many finish every month" : "When you’re ready").font(.subheadline.weight(.bold)).foregroundStyle(gold)
+                Text(regular
+                     ? "4 pages after each Salah × 5 = 20 pages = 1 Juz’ a day = the whole Qur’an in 30 days. For you, ~\(fourPagesMinutes) min after each Salah."
+                     : "Many begin with 4 pages after each Salah: 1 Juz’ a day, the whole Qur’an in 30 days. For you, ~\(fourPagesMinutes) min after each Salah.")
                     .font(.footnote).foregroundStyle(vq.textSecondary)
-                Button("Try it ›") {
-                    answers.style = .fiveSalah
-                    ladderOverride = VQPlanSurvey.ladder.count - 1
-                }
+                Button("Try it ›") { tryFourPages() }
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(vq.isDark ? hex(0x6FD3B8) : vq.accent)
                 .buttonStyle(.plain)
@@ -590,6 +626,11 @@ struct VQPlanSurveyView: View {
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(vq.stroke, lineWidth: 1))
         }
         .buttonStyle(.plain)
+    }
+
+    private func tryFourPages() {
+        answers.style = .fiveSalah
+        ladderOverride = VQPlanSurvey.ladder.count - 1
     }
 
     private func primary(_ title: String, enabled: Bool, action: @escaping () -> Void) -> some View {
