@@ -104,7 +104,7 @@ enum VQPush {
             router.openRecitations(.newRoutine)
         case "journey", "journal":
             router.tab = .home
-            router.sheet = .journal
+            router.openJournal()
         case "daily_verse", "reminder":
             router.tab = .home
             router.sheet = .settings(.general, readerTitle: false)

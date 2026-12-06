@@ -73,7 +73,7 @@ struct VQSettingsSheet: View {
         Section("Reading") {
             Button {
                 dismiss()
-                VQRouter.shared.sheet = .journal
+                VQRouter.shared.openJournal()
             } label: { Label("My Qur’an Journey", systemImage: "map").foregroundStyle(vq.textPrimary) }
             Button {
                 dismiss()

@@ -55,6 +55,7 @@ enum VQJournal {
 /// The Journal as a journey, not a statistics page: a short story of the week, days with the
 /// Qur'an (never resets), the Khatmah path, the surah map, hasanat (Tirmidhi 2910) and time.
 struct VQJournalSheet: View {
+    var asPage: Bool = false
     @ObservedObject private var journal = RecitationMilestoneTracker.shared
     @ObservedObject private var khatmah = VQKhatmahStore.shared
     @ObservedObject private var days = VQQuranDays.shared
@@ -63,12 +64,16 @@ struct VQJournalSheet: View {
     @Environment(\.vq) private var vq
     @Environment(\.dismiss) private var dismiss
     @State private var confirmClear = false
+    @State private var selectedSura: Int?
     @AppStorage(VQHasanat.showKey) private var showHasanat = true
 
     private var accent: Color { vq.isDark ? hex(0x6FD3B8) : vq.accent }
+    private var hasJourney: Bool {
+        journal.journalTotalSeconds > 0 || days.totalDays > 0 || !days.surahsEver.isEmpty
+    }
 
     var body: some View {
-        NavigationStack {
+        VQSheetStack(asPage: asPage) {
             ScrollViewReader { proxy in
             TimelineView(.periodic(from: .now, by: 5)) { _ in
                 List {
@@ -115,27 +120,33 @@ struct VQJournalSheet: View {
                     } header: {
                         Text("Surah Map · \(days.surahsEver.count) of 114")
                     } footer: {
-                        Text("A surah lights up when you read or listen to it.")
+                        Text("A surah lights up when you read or listen to it. Tap any surah to open it.")
                     }
                     .listRowBackground(vq.card)
 
-                    Section {
-                        if showHasanat {
-                            HStack {
-                                stat("Today", "≈ \(VQHasanat.format(days.hasanat(lastDays: 1)))")
-                                Divider()
-                                stat("7 Days", "≈ \(VQHasanat.format(days.hasanat(lastDays: 7)))")
-                                Divider()
-                                stat("All", "≈ \(VQHasanat.format(days.hasanat(lastDays: nil)))")
+                    if showHasanat {
+                        Section {
+                            let allHasanat = days.hasanat(lastDays: nil)
+                            if allHasanat <= 0 {
+                                Text("Complete a Reading Plan block to see your letter-based estimate.")
+                                    .font(.subheadline)
+                                    .foregroundStyle(vq.textSecondary)
+                            } else {
+                                HStack {
+                                    stat("Today", "≈ \(VQHasanat.format(days.hasanat(lastDays: 1)))")
+                                    Divider()
+                                    stat("7 Days", "≈ \(VQHasanat.format(days.hasanat(lastDays: 7)))")
+                                    Divider()
+                                    stat("All", "≈ \(VQHasanat.format(allHasanat))")
+                                }
                             }
+                        } header: {
+                            Text("Hasanat · Reading Plan pages")
+                        } footer: {
+                            Text("\(VQHasanat.hadithText) · \(VQHasanat.hadithReference). An estimate (≈) from the letters you read; the reward is Allah’s, and He multiplies it for whom He wills.")
                         }
-                        Toggle("Show Hasanat Estimate", isOn: $showHasanat)
-                    } header: {
-                        Text("Hasanat · Reading Plan pages")
-                    } footer: {
-                        Text("\(VQHasanat.hadithText) · \(VQHasanat.hadithReference). An estimate (≈) from the letters you read; the reward is Allah’s, and He multiplies it for whom He wills.")
+                        .listRowBackground(vq.card)
                     }
-                    .listRowBackground(vq.card)
 
                     Section("Time · Last 7 Days") {
                         weekStrip
@@ -144,19 +155,6 @@ struct VQJournalSheet: View {
                             Divider()
                             stat("Jumu’ah Time", VQJournal.format(journal.journalFridaySeconds))
                         }
-                    }
-                    .listRowBackground(vq.card)
-
-                    Section("Gentle Daily Goal") {
-                        Picker("Daily Goal", selection: Binding(get: { journal.dailyGoalMinutes }, set: { journal.setDailyGoalMinutes($0) })) {
-                            ForEach(RecitationMilestoneTracker.dailyGoalOptions, id: \.self) { Text("\($0)m").tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                    }
-                    .listRowBackground(vq.card)
-
-                    Section {
-                        Button("Clear Journey History", role: .destructive) { confirmClear = true }
                     }
                     .listRowBackground(vq.card)
                 }
@@ -174,7 +172,28 @@ struct VQJournalSheet: View {
             }
             .navigationTitle("My Qur’an Journey")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar(asPage ? .hidden : .automatic, for: .tabBar)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Menu("Daily Goal (\(journal.dailyGoalMinutes)m)") {
+                            Picker("Daily Goal", selection: Binding(get: { journal.dailyGoalMinutes }, set: { journal.setDailyGoalMinutes($0) })) {
+                                ForEach(RecitationMilestoneTracker.dailyGoalOptions, id: \.self) { Text("\($0) minutes").tag($0) }
+                            }
+                        }
+                        Toggle("Show Hasanat Estimate", isOn: $showHasanat)
+                        Divider()
+                        Button("Clear Journey History", role: .destructive) { confirmClear = true }
+                            .disabled(!hasJourney)
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
+                    .accessibilityLabel("Journey options")
+                }
+                if !asPage {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                }
+            }
             .confirmationDialog("Clear Your Journey?", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Clear", role: .destructive) {
                     journal.clearReadingJournal()
@@ -186,18 +205,17 @@ struct VQJournalSheet: View {
             }
         }
         .tint(accent)
-        .presentationDetents([.large])
     }
 
-    /// "This week you spent 42m with the Qur'an on 5 days, and recited Al-Mulk, Al-Kahf and 3 more."
+    /// "In the last 7 days you spent 42m with the Qur'an on 5 days, with Al-Mulk, Al-Kahf and 3 more."
     private var weekStory: String {
-        let week = days.week()
-        let dayCount = week.filter(\.counts).count
+        let dayCount = days.daysInLast(7)
         let seconds = journal.last7Days.reduce(0) { $0 + $1.seconds }
         guard dayCount > 0 || seconds > 0 else {
             return "Your journey starts with a single ayah. Open the Qur’an today, even for a minute."
         }
-        var story = "This week you spent \(VQJournal.format(seconds)) with the Qur’an on \(dayCount) day\(dayCount == 1 ? "" : "s")"
+        let effectiveDays = (dayCount == 0 && seconds > 0) ? 1 : dayCount
+        var story = "In the last 7 days you spent \(VQJournal.format(seconds)) with the Qur’an on \(effectiveDays) day\(effectiveDays == 1 ? "" : "s")"
         let names = days.surahs(lastDays: 7).map { VQSurahNames.english($0) }
         if !names.isEmpty {
             let shown = names.prefix(3).joined(separator: ", ")
@@ -228,11 +246,11 @@ struct VQJournalSheet: View {
                 if day.plan.completedKhatmahCount > 0 {
                     Text("Khatmahs completed: \(day.plan.completedKhatmahCount) · MashaAllah").font(.caption).foregroundStyle(vq.textSecondary)
                 }
-                Button { dismiss(); router.sheet = .khatmah } label: { Text("Open Reading Plan").font(.subheadline.weight(.semibold)) }
+                Button { router.sheet = .khatmah } label: { Text("Open Reading Plan").font(.subheadline.weight(.semibold)) }
             }
             .padding(.vertical, 4)
         } else {
-            Button { dismiss(); router.sheet = .khatmah } label: {
+            Button { router.sheet = .khatmah } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Start a Reading Plan").foregroundStyle(vq.textPrimary)
                     Text("Even 1 page a day finishes the Qur’an in under two years").font(.caption).foregroundStyle(vq.textSecondary)
@@ -243,24 +261,62 @@ struct VQJournalSheet: View {
 
     /// A plain Grid: a lazy grid inside a List row loops its self-sizing (and crashes).
     private var surahMap: some View {
-        Grid(horizontalSpacing: 4, verticalSpacing: 4) {
-            ForEach(0 ..< 12, id: \.self) { row in
-                GridRow {
-                    ForEach(1 ... 10, id: \.self) { column in
-                        let sura = row * 10 + column
-                        if sura <= 114 {
-                            let lit = days.surahsEver.contains(sura)
-                            Text("\(sura)")
-                                .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                                .frame(maxWidth: .infinity, minHeight: 24)
-                                .foregroundStyle(lit ? hex(0x07221C) : vq.textSecondary)
-                                .background(lit ? vqGold : vq.pillBg, in: RoundedRectangle(cornerRadius: 5))
+        VStack(spacing: 8) {
+            Grid(horizontalSpacing: 4, verticalSpacing: 4) {
+                ForEach(0 ..< 12, id: \.self) { row in
+                    GridRow {
+                        ForEach(1 ... 10, id: \.self) { column in
+                            let sura = row * 10 + column
+                            if sura <= 114 {
+                                let lit = days.surahsEver.contains(sura)
+                                let isSelected = selectedSura == sura
+                                Button {
+                                    selectedSura = isSelected ? nil : sura
+                                } label: {
+                                    Text("\(sura)")
+                                        .font(.system(size: 10, weight: .semibold).monospacedDigit())
+                                        .frame(maxWidth: .infinity, minHeight: 24)
+                                        .foregroundStyle(lit ? hex(0x07221C) : vq.textSecondary)
+                                        .background(lit ? vqGold : vq.pillBg, in: RoundedRectangle(cornerRadius: 5))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 5)
+                                                .stroke(isSelected ? accent : .clear, lineWidth: 1.5)
+                                        )
+                                }
+                                .buttonStyle(.plain)
                                 .accessibilityLabel("\(VQSurahNames.english(sura)): \(lit ? "read" : "not yet")")
-                        } else {
-                            Color.clear.frame(height: 24)
+                            } else {
+                                Color.clear.frame(height: 24)
+                            }
                         }
                     }
                 }
+            }
+            if let num = selectedSura {
+                let lit = days.surahsEver.contains(num)
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("\(num) · \(VQSurahNames.english(num))")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(vq.textPrimary)
+                        Text(lit ? "Read" : "Not yet")
+                            .font(.caption)
+                            .foregroundStyle(vq.textSecondary)
+                    }
+                    Spacer(minLength: 0)
+                    Button {
+                        router.openReader(sura: num)
+                    } label: {
+                        Text("Open")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(vq.isDark ? hex(0x07221C) : .white)
+                            .padding(.horizontal, 12).padding(.vertical, 6)
+                            .background(accent, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .background(vq.pillBg, in: RoundedRectangle(cornerRadius: 10))
             }
         }
         .padding(.vertical, 4)
@@ -282,7 +338,9 @@ struct VQJournalSheet: View {
                 Text(VQJournal.format(journal.todaySeconds)).font(.title.weight(.bold)).monospacedDigit()
                 Text(journal.isTodayGoalMet
                     ? "Daily goal reached — Alhamdulillah"
-                    : "\(VQJournal.format(journal.todaySeconds)) of \(journal.dailyGoalMinutes)m daily goal")
+                    : (journal.todaySeconds <= 0
+                        ? "Ready when you are · \(journal.dailyGoalMinutes)m daily goal"
+                        : "\(VQJournal.format(journal.todaySeconds)) of \(journal.dailyGoalMinutes)m daily goal"))
                     .font(.caption).foregroundStyle(journal.isTodayGoalMet ? vqGold : vq.textSecondary)
             }
         }

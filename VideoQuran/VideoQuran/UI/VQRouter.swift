@@ -150,6 +150,8 @@ final class VQRouter: ObservableObject {
     @Published var quranPath: [VQReaderTarget] = []
     /// The Prayer Times page, pushed on the Today tab (Home row, Settings, widgets).
     @Published var showPrayerTimes = false
+    /// My Qur'an Journey, pushed on the Today tab (matching Android's full-screen page).
+    @Published var showJournal = false
     /// The Recitations page or a routine's settings, pushed on the Today tab.
     @Published var recitationRoute: VQRecitationRoute?
     @Published var sheet: VQSheet?
@@ -168,6 +170,7 @@ final class VQRouter: ObservableObject {
         if tab != .quran { tab = .home }
         sheet = nil
         showPrayerTimes = false
+        showJournal = false
         if tab == .quran {
             if let current = quranPath.last, current.page == target.page, target.highlight == nil { return }
             quranPath = [target]
@@ -197,7 +200,19 @@ final class VQRouter: ObservableObject {
         videoMode = nil
         homePath = []
         recitationRoute = nil
+        showJournal = false
         showPrayerTimes = true
+    }
+
+    /// My Qur'an Journey as a pushed page on the Today tab (matching Android's full-screen page).
+    func openJournal() {
+        tab = .home
+        sheet = nil
+        videoMode = nil
+        homePath = []
+        showPrayerTimes = false
+        recitationRoute = nil
+        showJournal = true
     }
 
     /// Recitations as pages of their own on the Today tab, not sheets.
@@ -207,6 +222,7 @@ final class VQRouter: ObservableObject {
         videoMode = nil
         homePath = []
         showPrayerTimes = false
+        showJournal = false
         recitationRoute = route
     }
 
@@ -215,6 +231,7 @@ final class VQRouter: ObservableObject {
         sheet = nil
         videoMode = nil
         showPrayerTimes = false
+        showJournal = false
         forYouLaunch = entry
         tab = .forYou
     }

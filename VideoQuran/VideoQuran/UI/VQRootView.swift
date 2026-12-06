@@ -111,7 +111,7 @@ struct VQRootView: View {
         case "reading": router.sheet = .settings(.reading, readerTitle: true)
         case "translations": router.sheet = .translations
         case "khatmah": router.sheet = .khatmah
-        case "journal": router.sheet = .journal
+        case "journal": router.openJournal()
         case "recitations": router.openRecitations()
         case "night": router.openRecitations(.settings(.beforeSleep))
         case "protection": router.openRecitations(.settings(.protection))

@@ -219,7 +219,7 @@ struct VQQuranHomeView: View {
                     // Journey, with Saved & Tags beside it once anything is saved.
                     if saved.items.isEmpty {
                         Section {
-                            Button { router.sheet = .journal } label: {
+                            Button { router.openJournal() } label: {
                                 VQJourneyHomeRow(showWeek: khatmah.activePlan == nil)
                             }
                             .listRowBackground(vq.card)
@@ -228,7 +228,7 @@ struct VQQuranHomeView: View {
                     } else {
                         Section {
                             HStack(spacing: 8) {
-                                Button { router.sheet = .journal } label: {
+                                Button { router.openJournal() } label: {
                                     VQHomeTile(icon: "map.fill", title: "My Qur’an Journey", subtitle: journeyTileSubtitle)
                                 }
                                 Button { router.sheet = .saved } label: {
@@ -301,6 +301,9 @@ struct VQQuranHomeView: View {
             }
             .navigationDestination(isPresented: mode == .home ? $router.showPrayerTimes : .constant(false)) {
                 VQPrayerTimesPage()
+            }
+            .navigationDestination(isPresented: mode == .home ? $router.showJournal : .constant(false)) {
+                VQJournalSheet(asPage: true)
             }
             .navigationDestination(item: mode == .home ? $router.recitationRoute : .constant(nil)) { route in
                 VQRecitationRouteView(route: route)
@@ -754,7 +757,7 @@ struct VQMoreMenu: View {
             Button { router.sheet = .saved } label: { Label("Saved & Tags", systemImage: "bookmark") }
             Button { router.sheet = .jump(nil) } label: { Label("Jump to Ayah", systemImage: "arrow.uturn.right") }
             Button { router.sheet = .khatmah } label: { Label("Reading Plan", systemImage: "calendar.badge.checkmark") }
-            Button { router.sheet = .journal } label: { Label("My Qur’an Journey", systemImage: "map") }
+            Button { router.openJournal() } label: { Label("My Qur’an Journey", systemImage: "map") }
             Divider()
             Button { VQAppInfo.rateApp(openURL) } label: { Label("Rate App", systemImage: "star") }
             Button { VQAppInfo.shareApp() } label: { Label("Share App", systemImage: "square.and.arrow.up") }

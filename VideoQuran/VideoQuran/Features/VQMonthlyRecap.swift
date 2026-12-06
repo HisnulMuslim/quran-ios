@@ -13,11 +13,13 @@ import SwiftUI
 
 // MARK: - Month calendar
 
-/// This month, Monday first; gold days are days with the Qur'an.
+/// Browseable month calendar, Monday first; gold days are days with the Qur'an and tap to inspect.
 struct VQMonthCalendar: View {
     @ObservedObject private var days = VQQuranDays.shared
     @ObservedObject private var journal = RecitationMilestoneTracker.shared
     @Environment(\.vq) private var vq
+    @State private var monthOffset = 0
+    @State private var selectedDateKey: String?
 
     private static var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
@@ -30,21 +32,54 @@ struct VQMonthCalendar: View {
         let calendar = Self.calendar
         let now = Date()
         let counted = days.allDays
-        let month = calendar.dateInterval(of: .month, for: now)
-        let first = month?.start ?? now
-        let dayCount = calendar.range(of: .day, in: .month, for: now)?.count ?? 30
+        let currentMonthStart = calendar.dateInterval(of: .month, for: now)?.start ?? now
+        let displayedMonth = calendar.date(byAdding: .month, value: monthOffset, to: currentMonthStart) ?? currentMonthStart
+        let first = calendar.dateInterval(of: .month, for: displayedMonth)?.start ?? displayedMonth
+        let dayCount = calendar.range(of: .day, in: .month, for: displayedMonth)?.count ?? 30
         let lead = (calendar.component(.weekday, from: first) - calendar.firstWeekday + 7) % 7
         // Cells: nil before the 1st, then day numbers, padded to whole weeks.
         let cells: [Int?] = Array(repeating: nil, count: lead) + (1 ... dayCount).map { $0 }
         let weeks = stride(from: 0, to: cells.count, by: 7).map { start in
             (0 ..< 7).map { start + $0 < cells.count ? cells[start + $0] : nil }
         }
+        let hijriReference = monthOffset == 0
+            ? now
+            : (calendar.date(byAdding: .day, value: min(14, dayCount - 1), to: first) ?? first)
 
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(now.formatted(.dateTime.month(.wide).year())).font(.subheadline.weight(.semibold))
+            HStack(spacing: 4) {
+                Button {
+                    monthOffset -= 1
+                    selectedDateKey = nil
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(vq.textSecondary)
+                        .frame(width: 26, height: 26)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Previous month")
+
+                Text(displayedMonth.formatted(.dateTime.month(.wide).year()))
+                    .font(.subheadline.weight(.semibold))
+
+                Button {
+                    if monthOffset < 0 {
+                        monthOffset += 1
+                        selectedDateKey = nil
+                    }
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(monthOffset < 0 ? vq.textSecondary : vq.textSecondary.opacity(0.25))
+                        .frame(width: 26, height: 26)
+                }
+                .buttonStyle(.plain)
+                .disabled(monthOffset >= 0)
+                .accessibilityLabel("Next month")
+
                 Spacer()
-                Text(VQMonthlyRecap.hijriMonth(now)).font(.caption).foregroundStyle(vq.textSecondary)
+                Text(VQMonthlyRecap.hijriMonth(hijriReference)).font(.caption).foregroundStyle(vq.textSecondary)
             }
             // A plain Grid: a lazy grid inside a List row loops its self-sizing.
             Grid(horizontalSpacing: 4, verticalSpacing: 4) {
@@ -67,21 +102,51 @@ struct VQMonthCalendar: View {
                     }
                 }
             }
+            if let key = selectedDateKey {
+                let daySurahs = days.surahs(onDateKey: key)
+                let surahLine: String = {
+                    if daySurahs.isEmpty { return "Day with the Qur’an" }
+                    let shown = daySurahs.prefix(4).map { VQSurahNames.english($0) }.joined(separator: ", ")
+                    return daySurahs.count > 4 ? "\(shown) +\(daySurahs.count - 4) more" : shown
+                }()
+                HStack(spacing: 8) {
+                    Text(key).font(.caption.weight(.semibold)).foregroundStyle(vq.accent)
+                    Text(surahLine).font(.caption).foregroundStyle(vq.textPrimary).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .background(vq.pillBg, in: RoundedRectangle(cornerRadius: 10))
+                .padding(.top, 2)
+            }
         }
     }
 
     private func dayCell(_ day: Int, first: Date, counted: Set<String>, now: Date, calendar: Calendar) -> some View {
         let date = calendar.date(byAdding: .day, value: day - 1, to: first) ?? first
-        let isCounted = counted.contains(VQKhatmahEngine.dateKey(date))
+        let key = VQKhatmahEngine.dateKey(date)
+        let isCounted = counted.contains(key)
         let isToday = calendar.isDate(date, inSameDayAs: now)
-        return Text("\(day)")
-            .font(.caption.weight(isCounted || isToday ? .bold : .regular).monospacedDigit())
-            .foregroundStyle(isCounted ? hex(0x07221C) : (date > now ? vq.textSecondary.opacity(0.5) : vq.textPrimary))
-            .frame(width: 30, height: 30)
-            .background(isCounted ? vqGold : Color.clear, in: Circle())
-            .overlay(Circle().stroke(isToday ? vq.activeBorder : .clear, lineWidth: 1.5))
-            .frame(maxWidth: .infinity)
-            .accessibilityLabel("\(date.formatted(date: .long, time: .omitted)): \(isCounted ? "with the Qur’an" : "not yet")")
+        let isSelected = selectedDateKey == key
+        return Button {
+            guard isCounted else { return }
+            selectedDateKey = isSelected ? nil : key
+        } label: {
+            Text("\(day)")
+                .font(.caption.weight(isCounted || isToday ? .bold : .regular).monospacedDigit())
+                .foregroundStyle(isCounted ? hex(0x07221C) : (date > now ? vq.textSecondary.opacity(0.5) : vq.textPrimary))
+                .frame(width: 30, height: 30)
+                .background(isCounted ? vqGold : Color.clear, in: Circle())
+                .overlay(
+                    Circle().stroke(
+                        isSelected ? vq.accent : (isToday ? vq.activeBorder : .clear),
+                        lineWidth: isSelected ? 2 : 1.5
+                    )
+                )
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isCounted)
+        .accessibilityLabel("\(date.formatted(date: .long, time: .omitted)): \(isCounted ? "with the Qur’an" : "not yet")")
     }
 }
 
@@ -106,6 +171,7 @@ struct VQMonthlyRecapCard: View {
     let days: Int
     let surahs: Int
     let month: String
+    var isKeptAyah: Bool = true
 
     var body: some View {
         VStack(spacing: 22) {
@@ -130,8 +196,10 @@ struct VQMonthlyRecapCard: View {
             }
             Text(ayah.number.vqReference).font(.system(size: 14, weight: .semibold)).foregroundStyle(vqGold)
             Spacer(minLength: 0)
-            Text("The ayah that stayed with me")
-                .font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.7))
+            if isKeptAyah {
+                Text("The ayah that stayed with me")
+                    .font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.7))
+            }
             HStack(spacing: 18) {
                 Label("\(days) day\(days == 1 ? "" : "s") with the Qur’an", systemImage: "calendar")
                 Label("\(surahs) surah\(surahs == 1 ? "" : "s")", systemImage: "book")
@@ -165,7 +233,7 @@ struct VQMonthlyRecapSection: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFit()
                     .clipShape(RoundedRectangle(cornerRadius: 14))
-                    .frame(maxWidth: 260).frame(maxWidth: .infinity)
+                    .frame(maxWidth: 220).frame(maxWidth: .infinity)
                     .accessibilityLabel("Monthly recap card")
             }
             if kept.count > 1 {
@@ -173,21 +241,26 @@ struct VQMonthlyRecapSection: View {
                     ForEach(kept, id: \.self) { verse in Text(verse.vqReference).tag(Optional(verse)) }
                 }
             }
-            HStack {
+            HStack(spacing: 10) {
                 if let image {
                     ShareLink(item: Image(uiImage: image), preview: SharePreview("My month with the Qur’an", image: Image(uiImage: image))) {
                         Label("Share as Image", systemImage: "photo")
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                            .foregroundStyle(vq.textPrimary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(vq.pillBg, in: RoundedRectangle(cornerRadius: 12))
                     }
+                    .buttonStyle(.plain)
                 }
-                Spacer()
                 if let ayah {
-                    Button { VQShare.present(verses: [ayah.number], asVideo: true) } label: {
-                        Label("Share as Video", systemImage: "video")
+                    VQPill(filled: true, action: { VQShare.present(verses: [ayah.number], asVideo: true) }) {
+                        Label("Share as Video", systemImage: "film")
                     }
                 }
             }
-            .buttonStyle(.borderless)
-            .font(.subheadline.weight(.semibold))
         } header: {
             Text("This Month’s Recap")
         } footer: {
@@ -207,7 +280,8 @@ struct VQMonthlyRecapSection: View {
             ayah: loaded,
             days: days.daysThisMonth,
             surahs: surahCount,
-            month: monthLabel
+            month: monthLabel,
+            isKeptAyah: !kept.isEmpty
         ))
         renderer.scale = max(displayScale, 3)
         image = renderer.uiImage

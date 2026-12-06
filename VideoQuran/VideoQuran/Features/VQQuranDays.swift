@@ -90,6 +90,11 @@ final class VQQuranDays: ObservableObject {
         return hasanatLog.filter { $0.key >= cutoff }.values.reduce(0, +)
     }
 
+    /// Surahs logged on a specific date key ("yyyy-MM-dd").
+    func surahs(onDateKey key: String) -> [Int] {
+        surahLog[key] ?? []
+    }
+
     /// Surahs touched in the last `days` days, most recent first.
     func surahs(lastDays days: Int) -> [Int] {
         let cutoff = VQKhatmahEngine.addDays(VQKhatmahEngine.dateKey(), -(days - 1))
@@ -133,6 +138,12 @@ final class VQQuranDays: ObservableObject {
     var daysThisMonth: Int {
         let prefix = Self.monthPrefix(Date())
         return allDays.filter { $0.hasPrefix(prefix) }.count
+    }
+
+    /// Counted days in the rolling last `lastDays` days (inclusive of today).
+    func daysInLast(_ lastDays: Int) -> Int {
+        let cutoff = VQKhatmahEngine.addDays(VQKhatmahEngine.dateKey(), -max(0, lastDays - 1))
+        return allDays.filter { $0 >= cutoff }.count
     }
 
     /// The month with the most days, e.g. ("Ramadan 1447", 29) — Hijri months, as worship is counted.

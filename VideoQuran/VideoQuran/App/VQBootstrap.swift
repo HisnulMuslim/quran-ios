@@ -32,7 +32,7 @@ final class VQBootstrap {
         if UserDefaults.standard.string(forKey: "vqOpenSheet") == "journal" {
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(1.5))
-                VQRouter.shared.sheet = .journal
+                VQRouter.shared.openJournal()
             }
         }
         #endif
