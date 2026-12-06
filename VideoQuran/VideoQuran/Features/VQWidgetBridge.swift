@@ -22,10 +22,14 @@ final class VQWidgetBridge {
 
     func start() {
         guard cancellables.isEmpty else { return }
-        Publishers.Merge3(
-            VQKhatmahStore.shared.objectWillChange,
-            VQNightRecitation.shared.objectWillChange,
-            VQSettings.shared.objectWillChange
+        Publishers.MergeMany(
+            VQKhatmahStore.shared.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
+            VQNightRecitation.shared.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
+            VQSettings.shared.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
+            // The Recitations widget's rows.
+            VQProtection.shared.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
+            VQRuqyah.shared.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
+            VQCustomRoutines.shared.objectWillChange.map { _ in () }.eraseToAnyPublisher()
         )
         // objectWillChange fires before the change lands; settle first (page swipes come in bursts).
         .debounce(for: .seconds(1), scheduler: RunLoop.main)
@@ -93,8 +97,29 @@ final class VQWidgetBridge {
                 hiddenNightKey: night.hiddenNightKey, recitationCount: night.selected.count, totalMinutes: night.totalMinutes
             ),
             lastRead: lastPage > 1 ? .init(page: lastPage, surahName: VQKhatmahEngine.surahName(page: lastPage)) : nil,
-            hijriOffset: VQSettings.shared.hijriOffset
+            hijriOffset: VQSettings.shared.hijriOffset,
+            recitations: recitations
         )
+    }
+
+    /// The Recitations card's rows, My routines first (the presets have the Today widget and card too).
+    private var recitations: [VQWidgetSnapshot.Recitation] {
+        func count(_ n: Int) -> String { n == 1 ? "1 recitation" : "\(n) recitations" }
+        let night = VQNightRecitation.shared
+        let protection = VQProtection.shared
+        let ruqyah = VQRuqyah.shared
+        let custom = VQCustomRoutines.shared.routines.map {
+            VQWidgetSnapshot.Recitation(id: $0.id, kind: .custom, title: $0.name, detail: "\(count($0.items.count)) · ~\($0.minutes) min", minutes: $0.minutes)
+        }
+        return custom + [
+            .init(id: "night", kind: .night, title: "Before Sleep", detail: "\(count(night.selected.count)) · ~\(night.totalMinutes) min", minutes: night.totalMinutes),
+            .init(
+                id: "protection", kind: .protection, title: "Morning & Evening",
+                detail: "\(protection.selected.map(\.shortTitle).joined(separator: " & ")) · ~\(protection.totalMinutes) min",
+                minutes: protection.totalMinutes
+            ),
+            .init(id: "ruqyah", kind: .ruqyah, title: "Ruqyah", detail: "\(count(ruqyah.entries.count)) · ~\(ruqyah.totalMinutes) min", minutes: ruqyah.totalMinutes),
+        ]
     }
 
     // MARK: Links
@@ -117,6 +142,20 @@ final class VQWidgetBridge {
             let page = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first { $0.name == "page" }?.value.flatMap(Int.init) ?? VQSettings.shared.lastReadPage
             router.openReader(VQReaderTarget(page: min(max(page, 1), VQKhatmahEngine.totalPages)))
+        case "recite":
+            let id = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "id" }?.value
+            router.tab = .home
+            switch id {
+            case "night", nil: VQNightRecitation.shared.start(router: router)
+            case "protection": VQProtection.shared.start(router: router)
+            case "ruqyah": VQRuqyah.shared.start(router: router)
+            case let id?:
+                if VQCustomRoutines.shared.routine(id) != nil {
+                    VQCustomRoutines.shared.start(id, router: router)
+                } else {
+                    router.showToast("That routine was deleted")
+                }
+            }
         case "prayers":
             router.openPrayerTimes()
         default:
@@ -180,7 +219,7 @@ struct VQWidgetGuideSheet: View {
                     .background(vq.card, in: RoundedRectangle(cornerRadius: 16))
 
                     Label {
-                        Text("Nothing to set up: the widget follows your city, reading plan and Before Sleep time in the app.")
+                        Text("Nothing to set up: the widgets follow your city, reading plan, Before Sleep time and routines in the app.")
                     } icon: {
                         Image(systemName: "sparkles")
                     }
@@ -203,7 +242,7 @@ struct VQWidgetGuideSheet: View {
             ? [
                 "Go to your Home Screen and **touch and hold** an empty area until the apps jiggle.",
                 "Tap **Edit** at the top, then **Add Widget** (on older iPhones tap **+**).",
-                "Search **Video Quran**, swipe to **Today** or **Prayer Times** in the size you like, and tap **Add Widget**.",
+                "Search **Video Quran**, swipe to **Today**, **Prayer Times** or **Recitations** in the size you like, and tap **Add Widget**.",
             ]
             : [
                 "Lock your iPhone, then **touch and hold** the Lock Screen and tap **Customize**.",
@@ -234,6 +273,16 @@ struct VQWidgetGuideSheet: View {
                 .accessibilityElement(children: .combine)
                 .padding(.top, 6)
             Text("Prayer Times: the day's times with the Hijri date, the next one highlighted.")
+                .font(.caption).foregroundStyle(vq.textSecondary)
+            VQRecitationsWidgetView(recitations: VQWidgetBridge.shared.makeSnapshot().recitations ?? [], size: .medium, interactive: false)
+                .padding(16)
+                .frame(width: 338, height: 158)
+                .background(VQWidgetPalette.background)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .environment(\.colorScheme, .dark)
+                .accessibilityElement(children: .combine)
+                .padding(.top, 6)
+            Text("Recitations: your routines, Before Sleep, Morning & Evening and Ruqyah, each one tap from reciting along.")
                 .font(.caption).foregroundStyle(vq.textSecondary)
         }
         .frame(maxWidth: .infinity)

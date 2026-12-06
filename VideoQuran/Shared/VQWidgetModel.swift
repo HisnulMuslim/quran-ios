@@ -16,6 +16,7 @@ enum VQWidgetShared {
     static let todayKind = "VQTodayWidget"
     static let prayerKind = "VQNextPrayerWidget"
     static let prayerTimesKind = "VQPrayerTimesWidget"
+    static let recitationsKind = "VQRecitationsWidget"
     private static let snapshotKey = "vq.widget.snapshot"
 
     static var defaults: UserDefaults? { UserDefaults(suiteName: appGroup) }
@@ -44,6 +45,14 @@ enum VQWidgetLink {
     static let night = URL(string: "videoquran://night")!
     static let prayers = URL(string: "videoquran://prayers")!
     static func read(page: Int) -> URL { URL(string: "videoquran://read?page=\(page)")! }
+    /// Plays a recitation routine: night, protection, ruqyah, or a My routines id.
+    static func recite(_ id: String) -> URL {
+        var parts = URLComponents()
+        parts.scheme = scheme
+        parts.host = "recite"
+        parts.queryItems = [URLQueryItem(name: "id", value: id)]
+        return parts.url ?? night
+    }
 }
 
 enum VQDayKey {
@@ -135,6 +144,27 @@ struct VQWidgetSnapshot: Codable, Equatable {
         var totalMinutes: Int
     }
 
+    /// A row of the Recitations widget (the app's Recitations card: My routines, then the presets).
+    struct Recitation: Codable, Equatable, Identifiable {
+        enum Kind: String, Codable { case night, protection, ruqyah, custom }
+        /// "night", "protection", "ruqyah", or a My routines id.
+        var id: String
+        var kind: Kind
+        var title: String
+        /// "3 recitations · ~6 min".
+        var detail: String
+        var minutes: Int
+
+        var icon: String {
+            switch kind {
+            case .night: "moon.stars.fill"
+            case .protection: "sunrise.fill"
+            case .ruqyah: "hands.sparkles.fill"
+            case .custom: "list.bullet.rectangle.fill"
+            }
+        }
+    }
+
     struct LastRead: Codable, Equatable {
         var page: Int
         var surahName: String
@@ -146,6 +176,15 @@ struct VQWidgetSnapshot: Codable, Equatable {
     var lastRead: LastRead?
     /// Hijri date shift in days (nil in snapshots written before it existed).
     var hijriOffset: Int? = nil
+    /// Recitations widget rows (nil in snapshots written before it existed).
+    var recitations: [Recitation]? = nil
+
+    /// Before the app has written them: the three presets with their default sizes.
+    static let fallbackRecitations: [Recitation] = [
+        Recitation(id: "night", kind: .night, title: "Before Sleep", detail: "5 recitations · ~18 min", minutes: 18),
+        Recitation(id: "protection", kind: .protection, title: "Morning & Evening", detail: "Kursi & Quls · ~4 min", minutes: 4),
+        Recitation(id: "ruqyah", kind: .ruqyah, title: "Ruqyah", detail: "4 recitations · ~8 min", minutes: 8),
+    ]
 
     /// Before the app has written anything: the city the app would pick for this time zone.
     static var fallback: VQWidgetSnapshot {

@@ -147,11 +147,58 @@ struct VQPrayerTimesWidget: Widget {
     }
 }
 
+// MARK: - Recitations
+
+struct VQRecitationsEntry: TimelineEntry {
+    let date: Date
+    let recitations: [VQWidgetSnapshot.Recitation]
+}
+
+/// No clock in it: one entry, reloaded by the app whenever a routine changes.
+struct VQRecitationsProvider: TimelineProvider {
+    func placeholder(in context: Context) -> VQRecitationsEntry { entry() }
+
+    func getSnapshot(in context: Context, completion: @escaping (VQRecitationsEntry) -> Void) {
+        completion(entry())
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<VQRecitationsEntry>) -> Void) {
+        completion(Timeline(entries: [entry()], policy: .never))
+    }
+
+    private func entry() -> VQRecitationsEntry {
+        VQRecitationsEntry(date: Date(), recitations: VQWidgetShared.load()?.recitations ?? VQWidgetSnapshot.fallbackRecitations)
+    }
+}
+
+struct VQRecitationsEntryView: View {
+    let entry: VQRecitationsEntry
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        VQRecitationsWidgetView(recitations: entry.recitations, size: family == .systemSmall ? .small : family == .systemMedium ? .medium : .large)
+            .widgetURL(entry.recitations.first.map { VQWidgetLink.recite($0.id) } ?? VQWidgetLink.night)
+            .containerBackground(for: .widget) { VQWidgetPalette.background }
+    }
+}
+
+struct VQRecitationsWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: VQWidgetShared.recitationsKind, provider: VQRecitationsProvider()) { entry in
+            VQRecitationsEntryView(entry: entry)
+        }
+        .configurationDisplayName("Recitations")
+        .description("Your routines, Before Sleep, Morning & Evening and Ruqyah: one tap to recite along.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+    }
+}
+
 @main
 struct VideoQuranWidgetBundle: WidgetBundle {
     var body: some Widget {
         VQPrayerTimesWidget()
         VQTodayWidget()
         VQNextPrayerWidget()
+        VQRecitationsWidget()
     }
 }
