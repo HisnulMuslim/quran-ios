@@ -2,7 +2,10 @@ import React from "react";
 import { Composition } from "remotion";
 import { OutroPreview } from "./OutroPreview";
 import { VideoQuranAsrPromo } from "./VideoQuranAsrPromo";
+import { VideoQuranCreateReelPromo } from "./VideoQuranCreateReelPromo";
+import { VideoQuranFeaturesPromo } from "./VideoQuranFeaturesPromo";
 import { VideoQuranPromo } from "./VideoQuranPromo";
+import { VideoQuranRealSharePromo } from "./VideoQuranRealSharePromo";
 
 export const RemotionRoot: React.FC = () => {
   return (
@@ -19,6 +22,30 @@ export const RemotionRoot: React.FC = () => {
         id="VideoQuranAsrPromo"
         component={VideoQuranAsrPromo}
         durationInFrames={720}
+        fps={30}
+        width={1080}
+        height={1920}
+      />
+      <Composition
+        id="VideoQuranFeaturesPromo"
+        component={VideoQuranFeaturesPromo}
+        durationInFrames={1050}
+        fps={30}
+        width={1080}
+        height={1920}
+      />
+      <Composition
+        id="VideoQuranCreateReelPromo"
+        component={VideoQuranCreateReelPromo}
+        durationInFrames={840}
+        fps={30}
+        width={1080}
+        height={1920}
+      />
+      <Composition
+        id="VideoQuranRealSharePromo"
+        component={VideoQuranRealSharePromo}
+        durationInFrames={1215}
         fps={30}
         width={1080}
         height={1920}
