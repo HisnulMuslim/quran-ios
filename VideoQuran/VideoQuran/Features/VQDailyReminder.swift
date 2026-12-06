@@ -120,7 +120,7 @@ final class VQDailyReminder: ObservableObject {
         content.sound = .default
         content.categoryIdentifier = category
         content.threadIdentifier = category
-        content.userInfo = ["sura": entry.sura, "start": entry.startAyah, "end": entry.endAyah, "bg": entry.backgroundId ?? "", "qari": entry.qariId ?? -1]
+        content.userInfo = ["sura": entry.sura, "start": entry.startAyah, "end": entry.endAyah, "bg": entry.backgroundId ?? "", "qari": entry.qariId ?? -1, "tag": entry.tag ?? ""]
         return content
     }
 
@@ -188,8 +188,8 @@ final class VQNotificationHandler: NSObject, UNUserNotificationCenterDelegate {
             guard id.hasPrefix(VQDailyReminder.identifierPrefix),
                   let sura = info["sura"] as? Int, let start = info["start"] as? Int, let end = info["end"] as? Int else { return }
             let verses = VQQuranRepository.shared.verses(sura: sura, from: start, to: end)
-            guard let first = verses.first else { return }
-            let qari = (info["qari"] as? Int).flatMap { $0 > 0 ? $0 : nil }
+            guard !verses.isEmpty else { return }
+            let qari = (info["qari"] as? Int).flatMap { $0 >= 0 ? $0 : nil }
             let background = (info["bg"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             switch action {
             case VQDailyReminder.actionVideo:
@@ -197,7 +197,9 @@ final class VQNotificationHandler: NSObject, UNUserNotificationCenterDelegate {
             case VQDailyReminder.actionImage:
                 VQShare.present(verses: verses, asVideo: false, backgroundId: background)
             default:
-                router.openVideoMode(VQVideoModeRequest(start: first, range: verses))
+                // Android ACTION_PREVIEW: the For You tab on the day's reel.
+                let tag = (info["tag"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                router.openInForYou(VQVerseEntry(sura: sura, startAyah: start, endAyah: end, tag: tag, backgroundId: background, qariId: qari))
             }
         }
     }
