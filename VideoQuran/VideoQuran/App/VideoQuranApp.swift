@@ -12,6 +12,7 @@ import QuranViewFeature
 import SwiftUI
 import UIKit
 import UserNotifications
+import VLogging
 
 @main
 struct VideoQuranApp: App {
@@ -43,6 +44,21 @@ final class VQAppDelegate: NSObject, UIApplicationDelegate {
         }
         FontName.registerFonts()
         UNUserNotificationCenter.current().delegate = VQNotificationHandler.shared
+        VQFirebase.shared.configure(application)
+        #if DEBUG
+        // Simulator hook: VQ_PUSH_TARGET=message VQ_PUSH_TITLE=… VQ_PUSH_MESSAGE=… acts like a push tap.
+        let env = ProcessInfo.processInfo.environment
+        if let target = env["VQ_PUSH_TARGET"] {
+            var info: [AnyHashable: Any] = ["target": target]
+            for (key, name) in [("title", "VQ_PUSH_TITLE"), ("message", "VQ_PUSH_MESSAGE"), ("surah", "VQ_PUSH_SURAH"), ("ayah", "VQ_PUSH_AYAH"), ("url", "VQ_PUSH_URL")] {
+                if let value = env[name] { info[key] = value }
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                VQPush.route(info, fallbackTitle: "", fallbackBody: "")
+            }
+        }
+        #endif
         VQDailyReminder.registerCategories()
         AyahVideoExportCoordinator.shared.onOpenFinishedVideo = { _ in
             VQRouter.shared.sheet = nil
@@ -61,5 +77,13 @@ final class VQAppDelegate: NSObject, UIApplicationDelegate {
         completionHandler: @escaping () -> Void
     ) {
         VQContainer.shared.downloadManager.setBackgroundSessionCompletion(completionHandler)
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        VQFirebase.shared.didRegisterForRemoteNotifications(deviceToken: deviceToken)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        logger.warning("Remote notifications unavailable: \(error)")
     }
 }

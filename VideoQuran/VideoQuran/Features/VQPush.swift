@@ -1,0 +1,123 @@
+//
+//  VQPush.swift
+//  VideoQuran
+//
+//  Where a Firebase push tap goes (Android ReelsPush.translate). Campaigns are sent from the
+//  Firebase console (project com-quran-video) to the `all_users` topic (release builds) or
+//  `debug_testers` (debug builds), with custom data `target` and the keys below — the same keys
+//  on Android.
+//
+//  | target                       | keys                                              | opens |
+//  | home                         | —                                                 | Today |
+//  | quran                        | —                                                 | Quran tab (surah index) |
+//  | surah                        | surah, ayah                                       | the reader at that ayah |
+//  | preview                      | surah, ayah, end_ayah, qari_id, background_id     | Video Mode on those ayahs |
+//  | share_video / share_image    | same as preview                                   | the share studio |
+//  | plan                         | —                                                 | Reading Plan (a new user lands on the survey) |
+//  | prayer_times                 | —                                                 | Prayer Times |
+//  | friday_kahf                  | —                                                 | Friday Al-Kahf |
+//  | message (eid, announcement)  | title, message                                    | an in-app message with Share |
+//  | url                          | url (https only)                                  | the browser |
+//
+
+import UIKit
+
+@MainActor
+enum VQPush {
+    /// True when the notification is a push with a `target` (handled here).
+    static func isPush(_ userInfo: [AnyHashable: Any]) -> Bool {
+        string(userInfo, "target") != nil
+    }
+
+    static func route(_ userInfo: [AnyHashable: Any], fallbackTitle: String, fallbackBody: String) {
+        guard let target = string(userInfo, "target")?.lowercased() else { return }
+        VQFirebase.logEvent("notification_opened", ["action": "push_\(target)"])
+        let router = VQRouter.shared
+        switch target {
+        case "home":
+            router.sheet = nil
+            router.tab = .home
+        case "quran":
+            router.sheet = nil
+            router.tab = .quran
+        case "surah", "read":
+            guard let sura = int(userInfo, "surah"), (1 ... 114).contains(sura) else { return }
+            router.openReader(sura: sura, ayah: max(int(userInfo, "ayah") ?? 1, 1), select: true)
+        case "preview", "share_video", "share_image":
+            let sura = int(userInfo, "surah") ?? 1
+            guard (1 ... 114).contains(sura) else { return }
+            let start = max(int(userInfo, "ayah") ?? 1, 1)
+            let end = max(int(userInfo, "end_ayah") ?? start, start)
+            let verses = VQQuranRepository.shared.verses(sura: sura, from: start, to: end)
+            guard let first = verses.first else { return }
+            let qari = int(userInfo, "qari_id").flatMap { $0 >= 0 ? $0 : nil }
+            let background = string(userInfo, "background_id")
+            switch target {
+            case "share_video": VQShare.present(verses: verses, asVideo: true, reciterId: qari, backgroundId: background)
+            case "share_image": VQShare.present(verses: verses, asVideo: false, backgroundId: background)
+            default: router.openVideoMode(VQVideoModeRequest(start: first, range: verses))
+            }
+        case "plan", "ramadan":
+            router.tab = .home
+            router.sheet = .khatmah
+        case "prayer_times", "prayers":
+            router.openPrayerTimes()
+        case "friday_kahf", "kahf":
+            router.tab = .home
+            VQFriday.shared.start(router: router)
+        case "message", "eid", "announcement":
+            let body = string(userInfo, "message") ?? string(userInfo, "body") ?? fallbackBody
+            guard !body.isEmpty else { return }
+            let title = string(userInfo, "title") ?? (fallbackTitle.isEmpty ? nil : fallbackTitle)
+            router.sheet = nil
+            router.tab = .home
+            showMessage(title: title, body: body)
+        case "url":
+            guard let raw = string(userInfo, "url"), let url = URL(string: raw),
+                  url.scheme?.lowercased() == "https", url.host?.isEmpty == false else { return }
+            UIApplication.shared.open(url)
+        default:
+            break
+        }
+    }
+
+    /// Android's AlertDialog with Share and OK. Waits for the window on a cold start.
+    private static func showMessage(title: String?, body: String, attempt: Int = 0) {
+        guard let presenter = VQShare.topViewController(), presenter.view.window != nil else {
+            guard attempt < 10 else { return }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(300))
+                showMessage(title: title, body: body, attempt: attempt + 1)
+            }
+            return
+        }
+        let alert = UIAlertController(title: title, message: body, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Share", style: .default) { _ in
+            let text = [title, body].compactMap { $0 }.joined(separator: "\n\n")
+            let share = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+            if let top = VQShare.topViewController() {
+                share.popoverPresentationController?.sourceView = top.view
+                top.present(share, animated: true)
+            }
+        })
+        alert.addAction(UIAlertAction(title: "OK", style: .cancel))
+        presenter.present(alert, animated: true)
+    }
+
+    private static func string(_ info: [AnyHashable: Any], _ key: String) -> String? {
+        let value: String? = switch info[key] {
+        case let s as String: s
+        case let n as NSNumber: n.stringValue
+        default: nil
+        }
+        return value?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
+    }
+
+    private static func int(_ info: [AnyHashable: Any], _ key: String) -> Int? {
+        string(info, key).flatMap(Int.init)
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}

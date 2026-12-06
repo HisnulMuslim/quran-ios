@@ -57,6 +57,7 @@ final class VQDailyReminder: ObservableObject {
         }
         isEnabled = enabled
         defaults.set(enabled, forKey: "vq.dailyNotif.enabled")
+        VQFirebase.logEvent("daily_reminder_toggled", ["enabled": String(enabled)])
         await reschedule()
         return enabled ? "Daily verse reminder set for \(timeLabel)" : "Daily verse reminder turned off"
     }
@@ -161,9 +162,16 @@ final class VQNotificationHandler: NSObject, UNUserNotificationCenterDelegate {
         let id = response.notification.request.identifier
         let info = response.notification.request.content.userInfo
         let action = response.actionIdentifier
+        let content = response.notification.request.content
         await MainActor.run {
             let router = VQRouter.shared
             if AyahVideoExportCoordinator.shared.handle(response) { return }
+            if VQPush.isPush(info) {
+                VQFirebase.shared.didOpen(info)
+                VQPush.route(info, fallbackTitle: content.title, fallbackBody: content.body)
+                return
+            }
+            VQFirebase.logEvent("notification_opened", ["action": id.components(separatedBy: ".").prefix(2).joined(separator: ".")])
             if id.hasPrefix(VQKhatmahStore.notificationPrefix) {
                 router.sheet = .khatmah
                 return

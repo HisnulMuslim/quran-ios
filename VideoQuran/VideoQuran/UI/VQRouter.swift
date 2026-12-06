@@ -113,7 +113,19 @@ struct VQToastAction {
 final class VQRouter: ObservableObject {
     static let shared = VQRouter()
 
-    @Published var tab: VQTab = .home
+    @Published var tab: VQTab = .home {
+        // Android ReelsAnalytics.logTabSelected (tab names as on Android).
+        didSet {
+            guard tab != oldValue else { return }
+            let name = switch tab {
+            case .home: "home"
+            case .quran: "quran"
+            case .forYou: "preview"
+            case .myVideos: "my_videos"
+            }
+            VQFirebase.logEvent("home_tab_selected", ["tab": name])
+        }
+    }
     /// Each tab has its own navigation stack: the reader opens on Today, or on Quran from its index.
     @Published var homePath: [VQReaderTarget] = []
     @Published var quranPath: [VQReaderTarget] = []

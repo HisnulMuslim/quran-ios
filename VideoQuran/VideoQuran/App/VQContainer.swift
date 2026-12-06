@@ -28,7 +28,7 @@ final class VQContainer: AppDependencies {
 
     static let quran = Quran.hafsMadani1405
 
-    let analytics: AnalyticsLibrary = VQLoggingAnalytics()
+    let analytics: AnalyticsLibrary = VQFirebaseAnalytics()
     let remoteResources: ReadingRemoteResources? = nil
     let authenticationClient: (any AuthenticationClient)? = nil
 
@@ -70,9 +70,4 @@ enum VQConstants {
     static let myVideosURL = FileManager.documentsURL.appendingPathComponent("MyVideos", isDirectory: true)
 }
 
-/// Logs analytics events locally. Firebase arrives in Phase 4 with a com.quran.video config.
-struct VQLoggingAnalytics: AnalyticsLibrary {
-    func logEvent(_ name: String, value: String) {
-        logger.info("[Analytics] \(name)=\(value)")
-    }
-}
+

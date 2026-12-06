@@ -1,0 +1,63 @@
+# Video Quran · Firebase (Analytics, Crashlytics, Cloud Messaging)
+
+Firebase project: **com-quran-video**. Kannada Quran uses its own project (`com-quran-kannada-firebase`).
+
+## Apps in the project
+
+| Platform | Bundle / package | Config file | Where it goes |
+| --- | --- | --- | --- |
+| Android release | `com.quran.video` | `google-services.json` (one file for both) | `quran-android/videoquran/` (copy: `quran-confidential-files/google-services[videoquran].json`) |
+| Android debug | `com.quran.video.debug` | same file | same |
+| iOS release | `com.quran.video` | `GoogleService-Info.plist` | `VideoQuran/VideoQuran/Firebase/` |
+| iOS debug | `com.quran.video.debug` | `GoogleService-Info-Debug.plist` (rename the downloaded file) | `VideoQuran/VideoQuran/Firebase/` |
+
+The plists are git-ignored. Keep copies in `quran-confidential-files` as
+`GoogleService-Info[videoquran].plist` and `GoogleService-Info-Debug[videoquran].plist`.
+Without them the iOS app runs as before with Firebase off (`VQFirebase` logs a warning).
+
+## One-time iOS setup
+
+1. Firebase console → com-quran-video → Add app → iOS, bundle `com.quran.video`, then again for
+   `com.quran.video.debug`. Download both plists and put them in place as above.
+2. Project settings → Cloud Messaging → Apple app configuration → upload the APNs auth key
+   (`AuthKey_7W8GHLGS7R.p8`, team `9VM9B8KX27`) for **both** iOS apps.
+3. Apple Developer → Identifiers: enable **Push Notifications** for `com.quran.video` and
+   `com.quran.video.debug` (Xcode automatic signing does this on the next device build).
+
+Crashlytics dSYMs upload in Release builds only ("Upload Crashlytics dSYMs" build phase).
+Analytics and Crashlytics are off in debug builds on both platforms (`ReelsAnalytics` / `VQFirebase`).
+
+## Sending a campaign
+
+Messaging → New campaign → Firebase Notification messages.
+
+- **Target:** Topic `all_users` (all release installs, Android + iOS) or `debug_testers` (debug installs).
+- **Custom data** `target` picks what a tap opens (same keys on Android `ReelsPush` and iOS `VQPush`):
+
+| `target` | Keys | Opens |
+| --- | --- | --- |
+| `home` | — | Today |
+| `quran` | — | Quran tab |
+| `surah` | `surah`, `ayah` | Reader at that ayah |
+| `preview` | `surah`, `ayah`, `end_ayah`, `qari_id`, `background_id` | Video Mode |
+| `share_video` / `share_image` | same as preview | Share studio |
+| `plan` | — | Reading Plan (no plan yet → the plan survey) |
+| `prayer_times` | — | Prayer Times |
+| `friday_kahf` | — | Friday Al-Kahf |
+| `message` (`eid`, `announcement`) | `title`, `message` | In-app message with Share |
+| `url` | `url` (https only) | Browser |
+
+For `message`, put `title` and `message` in custom data too: Android only passes custom data to
+the app when it was in the background.
+
+### Ramadan recipe (send ~10 days before 1 Ramadan)
+
+- Title: `Ramadan is coming`
+- Text: `Plan your Khatmah: 4 pages after each Salah = the whole Qur’an in Ramadan.`
+- Custom data: `target` = `plan`
+
+### Testing a route on the iOS simulator (debug builds)
+
+`SIMCTL_CHILD_VQ_PUSH_TARGET=message SIMCTL_CHILD_VQ_PUSH_TITLE=… SIMCTL_CHILD_VQ_PUSH_MESSAGE=… xcrun simctl launch <sim> com.quran.video.debug`
+(also `VQ_PUSH_SURAH`, `VQ_PUSH_AYAH`, `VQ_PUSH_URL`). On Android:
+`adb shell "am start -n com.quran.video.debug/com.hisnulmuslimdua.reels.ReelsMainActivity --es target plan"`.
