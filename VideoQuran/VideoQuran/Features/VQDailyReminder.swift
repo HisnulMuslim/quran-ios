@@ -139,8 +139,9 @@ final class VQDailyReminder: ObservableObject {
     static func requestAuthorization() async -> Bool {
         let center = UNUserNotificationCenter.current()
         switch await center.notificationSettings().authorizationStatus {
-        case .authorized, .provisional, .ephemeral: return true
+        case .authorized, .ephemeral: return true
         case .denied: return false
+        // Never asked, or only quiet (provisional, VQNotificationAsk): the system prompt for banners.
         default: return (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
         }
     }

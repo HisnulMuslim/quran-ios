@@ -27,6 +27,16 @@ Without them the iOS app runs as before with Firebase off (`VQFirebase` logs a w
 Crashlytics dSYMs upload in Release builds only ("Upload Crashlytics dSYMs" build phase).
 Analytics and Crashlytics are off in debug builds on both platforms (`ReelsAnalytics` / `VQFirebase`).
 
+## Who receives pushes
+
+- **iOS:** at launch the app asks for *provisional* permission (no prompt), so pushes reach everyone
+  quietly in Notification Center. After their first day with the Qur'an, Today shows one
+  "Stay close to the Qur'an" row (`VQNotificationAsk`) that leads to the system prompt for banners.
+  Turning on any reminder also asks for banners.
+- **Android 13+:** no quiet mode; the same Today row (`ReelsNotificationAsk`) asks for
+  POST_NOTIFICATIONS. Older Android shows notifications by default.
+- "Not now" hides the row for good.
+
 ## Sending a campaign
 
 Messaging → New campaign → Firebase Notification messages.

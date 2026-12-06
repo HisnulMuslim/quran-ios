@@ -21,6 +21,8 @@ struct VQQuranHomeView: View {
     @ObservedObject private var friday = VQFriday.shared
     @ObservedObject private var protection = VQProtection.shared
     @ObservedObject private var saved = VQSavedStore.shared
+    @ObservedObject private var notificationAsk = VQNotificationAsk.shared
+    @ObservedObject private var quranDays = VQQuranDays.shared
     @State private var clock = Date()
     @Environment(\.vq) private var vq
 
@@ -215,6 +217,12 @@ struct VQQuranHomeView: View {
                         }
                         if khatmah.activePlan == nil { Section { planPromptRow } }
                     }
+                    // Once they've had a day with the Qur'an: one ask for banners (quiet until then).
+                    if notificationAsk.shouldAsk && quranDays.totalDays > 0 {
+                        Section {
+                            VQNotificationAskRow().listRowBackground(vq.card)
+                        }
+                    }
                     // Every recitation routine, to play any time (Ruqyah lives only here).
                     Section {
                         VQRecitationsCard()
@@ -250,6 +258,7 @@ struct VQQuranHomeView: View {
             .onAppear { VQCommunity.shared.refreshIfStale() }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
                 VQCommunity.shared.refreshIfStale()
+                Task { await VQNotificationAsk.shared.refresh() }
             }
             .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { clock = $0 }
             .toolbar {

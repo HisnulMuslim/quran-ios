@@ -60,6 +60,7 @@ final class VQAppDelegate: NSObject, UIApplicationDelegate {
         }
         #endif
         VQDailyReminder.registerCategories()
+        Task { await VQNotificationAsk.shared.requestQuietIfNeeded() }
         AyahVideoExportCoordinator.shared.onOpenFinishedVideo = { _ in
             VQRouter.shared.sheet = nil
             VQRouter.shared.tab = .myVideos
