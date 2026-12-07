@@ -62,13 +62,14 @@ struct VQRecitationItem: Equatable, Codable, Identifiable {
     /// Minutes for all rounds together.
     let approxMinutes: Int
     let segments: [VQRecitationSegment]
-    /// Odd counts only (1, 3, 5, 7).
+    /// Odd counts only (1, 3, 5, 7, 9, …).
     let repeats: Int
     /// After each round but the last (the Quls before sleep), or after every round with `pauseAfterLast`
     /// (ruqyah: blow after each recitation, the last one included).
     let pause: VQRecitationPause
     let pauseAfterLast: Bool
 
+    static let maxRepeats = 999
     static let repeatOptions = [1, 3, 5, 7]
 
     init(id: String, title: String, roundTitle: String? = nil, reference: String? = nil, approxMinutes: Int,
@@ -84,9 +85,9 @@ struct VQRecitationItem: Equatable, Codable, Identifiable {
         self.pauseAfterLast = pauseAfterLast
     }
 
-    /// Clamps to 1…7 and rounds an even count up to the next odd one.
+    /// Clamps to 1…maxRepeats and rounds an even count up to the next odd one.
     static func oddRepeats(_ count: Int) -> Int {
-        let clamped = min(max(count, 1), 7)
+        let clamped = min(max(count, 1), maxRepeats)
         return clamped.isMultiple(of: 2) ? clamped + 1 : clamped
     }
 }
@@ -310,6 +311,42 @@ struct VQRecitationCompletionCard: View {
             .background(hex(0x0B2A23), in: RoundedRectangle(cornerRadius: 26))
             .overlay(RoundedRectangle(cornerRadius: 26).stroke(vqGold.opacity(0.35), lineWidth: 1))
             .padding(.horizontal, 24)
+        }
+    }
+}
+
+/// Odd (+2) repeat stepper with quick presets (`×1`, `×3`, `×5`, `×7`) and no cap at 7.
+struct VQRecitationRepeatControl: View {
+    @Binding var repeats: Int
+    @Environment(\.vq) private var vq
+
+    private var current: Int { VQRecitationItem.oddRepeats(repeats) }
+
+    var body: some View {
+        Stepper(
+            value: Binding(get: { current }, set: { repeats = VQRecitationItem.oddRepeats($0) }),
+            in: 1 ... VQRecitationItem.maxRepeats,
+            step: 2
+        ) {
+            Text("×\(current)")
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(vq.textPrimary)
+        }
+        HStack(spacing: 8) {
+            ForEach(VQRecitationItem.repeatOptions, id: \.self) { times in
+                let selected = current == times
+                Button {
+                    repeats = times
+                } label: {
+                    Text("×\(times)")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .foregroundStyle(selected ? vq.onAccentFill : vq.textPrimary)
+                        .background(selected ? vq.accentFill : vq.pillBg, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .buttonStyle(.plain)
+            }
         }
     }
 }

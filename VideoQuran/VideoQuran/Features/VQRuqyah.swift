@@ -415,10 +415,9 @@ private struct VQRuqyahEntryEditor: View {
         Form {
             if let entry, let ayat = entry.ayat {
                 Section {
-                    Picker("Times", selection: Binding(get: { entry.repeats }, set: { store.update(key, repeats: $0) })) {
-                        ForEach(VQRecitationItem.repeatOptions, id: \.self) { Text("×\($0)").tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+                    VQRecitationRepeatControl(
+                        repeats: Binding(get: { entry.repeats }, set: { store.update(key, repeats: $0) })
+                    )
                 } header: {
                     Text("How many times")
                 } footer: {

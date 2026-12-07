@@ -410,10 +410,9 @@ private struct VQCustomItemEditor: View {
     var body: some View {
         Form {
             Section {
-                Picker("Times", selection: Binding(get: { item.repeats }, set: { item.repeats = VQRecitationItem.oddRepeats($0) })) {
-                    ForEach(VQRecitationItem.repeatOptions, id: \.self) { Text("×\($0)").tag($0) }
-                }
-                .pickerStyle(.segmented)
+                VQRecitationRepeatControl(
+                    repeats: Binding(get: { item.repeats }, set: { item.repeats = VQRecitationItem.oddRepeats($0) })
+                )
             } header: {
                 Text("How many times")
             } footer: {
