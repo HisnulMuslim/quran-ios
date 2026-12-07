@@ -28,7 +28,24 @@ struct VQPrayerTimesPage: View {
         .background(vq.background)
         .navigationTitle("Prayer Times")
         .navigationBarTitleDisplayMode(.inline)
-
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: 4) {
+                    Text("Plan")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(settings.showReadingPlanInPrayerTimes ? mint : vq.textSecondary)
+                        .onTapGesture {
+                            withAnimation(.easeInOut(duration: 0.2)) {
+                                settings.showReadingPlanInPrayerTimes.toggle()
+                            }
+                        }
+                    Toggle("Plan", isOn: $settings.showReadingPlanInPrayerTimes.animation(.easeInOut(duration: 0.2)))
+                        .labelsHidden()
+                        .controlSize(.small)
+                        .tint(mint)
+                }
+            }
+        }
     }
 
     private func content(now: Date) -> some View {
@@ -41,6 +58,7 @@ struct VQPrayerTimesPage: View {
         let eveningDone = night.isDone(nightKey: eveningKey)
         // After midnight last night's Before Sleep can still be recited (until Fajr), above today's list.
         let lastNightOpen = !state.isTomorrow && nightKey != nil && nightKey != eveningKey && !nightDone
+        let showPlan = settings.showReadingPlanInPrayerTimes
         return List {
             Section {
                 VStack(alignment: .leading, spacing: 3) {
@@ -62,26 +80,31 @@ struct VQPrayerTimesPage: View {
                 }
                 .listRowBackground(Color.clear)
 
-                // After Isha the list shows tomorrow; tonight's Before Sleep still leads (also after midnight).
-                if state.isTomorrow || lastNightOpen, night.isEnabled {
-                    nightLine(done: nightDone, label: nightDone ? "Before Sleep · done tonight" : "Before Sleep · tonight", indent: false)
-                }
-
                 ForEach(state.rows) { row in
-                    prayerRow(row)
-                    if let block = blocks.first(where: { $0.prayer != nil && $0.prayer == row.kind.slot }) {
-                        blockLine(block)
-                    }
-                    if row.kind == .isha, night.isEnabled, !state.isTomorrow {
-                        let opens = VQPrayerTimes.format12h(night.window(on: now).opensAt)
-                        nightLine(done: eveningDone, label: eveningDone ? "Before Sleep · done tonight" : "Before Sleep · from \(opens)", indent: true)
-                    }
+                    let block = showPlan ? blocks.first(where: { $0.prayer != nil && $0.prayer == row.kind.slot }) : nil
+                    prayerRow(row, block: block)
                 }
-                // A one-session plan (no Salah slots): its block under the list.
-                ForEach(blocks.filter { $0.prayer == nil }) { blockLine($0) }
-                if !khatmah.isActive, !state.isTomorrow {
-                    readingLine(icon: nil, text: "Start a reading plan after each Salah", action: "Start", tint: mint, indent: true) {
-                        openSheet(.khatmah)
+                if showPlan {
+                    // A one-session plan (no Salah slots): its block under the list.
+                    ForEach(blocks.filter { $0.prayer == nil }) { blockLine($0, indent: false) }
+                    if !khatmah.isActive, !state.isTomorrow {
+                        readingLine(icon: "book", text: "Start a reading plan after each Salah", completed: false, tint: mint, indent: false) {
+                            openSheet(.khatmah)
+                        }
+                    }
+                    // Before Sleep shown once at the bottom (no top/bottom duplicate).
+                    if night.isEnabled {
+                        let showTonight = state.isTomorrow || lastNightOpen
+                        let isDone = showTonight ? nightDone : eveningDone
+                        let opens = VQPrayerTimes.format12h(night.window(on: now).opensAt)
+                        let label = isDone
+                            ? "Before Sleep · done tonight"
+                            : (showTonight ? "Before Sleep · tonight" : "Before Sleep · from \(opens)")
+                        Divider()
+                            .overlay(vq.textSecondary.opacity(0.2))
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 4, trailing: 16))
+                        nightLine(done: isDone, label: label, indent: false)
                     }
                 }
             }
@@ -135,39 +158,79 @@ struct VQPrayerTimesPage: View {
         .scrollContentBackground(.hidden)
     }
 
-    private func prayerRow(_ row: VQPrayerTimesState.Row) -> some View {
+    @ViewBuilder
+    private func prayerRow(_ row: VQPrayerTimesState.Row, block: VQKhatmahBlock?) -> some View {
         let highlight: Color? = switch row.status {
         case .next: mint
         case .now: gold
         default: nil
         }
+        let isHighlighted = highlight != nil
         let color: Color = row.status == .past ? vq.textSecondary.opacity(0.7) : (highlight ?? vq.textPrimary)
-        return HStack {
-            Text(row.kind.title).font(.body.weight(.semibold))
-            Spacer()
-            if row.status == .next { Text("Next").font(.caption.weight(.bold)) }
-            if row.status == .now { Text("Now").font(.caption.weight(.bold)) }
-            Text(row.date, style: .time).monospacedDigit()
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(row.kind.title).font(.body.weight(.semibold))
+                Spacer()
+                if row.status == .next { Text("Next").font(.caption.weight(.bold)) }
+                if row.status == .now { Text("Now").font(.caption.weight(.bold)) }
+                Text(row.date, style: .time).monospacedDigit()
+            }
+            .foregroundStyle(color)
+
+            if let block, isHighlighted {
+                let text = block.surahSpan.isEmpty ? block.pagesLabel : "\(block.pagesLabel) · \(block.surahSpan)"
+                Button {
+                    VQRouter.shared.openReader(VQReaderTarget(page: block.resumePage))
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "book")
+                            .font(.caption)
+                            .foregroundStyle(highlight ?? mint)
+                            .accessibilityHidden(true)
+                        Text(text)
+                            .font(.footnote)
+                            .foregroundStyle(block.isCompleted ? vq.textSecondary.opacity(0.65) : vq.textSecondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 6)
+                        if block.isCompleted {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(mint.opacity(0.85))
+                        } else {
+                            Image(systemName: "chevron.right")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(vq.textSecondary.opacity(0.6))
+                        }
+                    }
+                    .padding(.top, 8)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
-        .foregroundStyle(color)
-        .padding(.horizontal, 12).padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .padding(.vertical, isHighlighted ? 10 : 8)
         .background((highlight ?? .clear).opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
         .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets(top: 3, leading: 16, bottom: 3, trailing: 16))
+        .listRowInsets(EdgeInsets(top: isHighlighted ? 4 : 3, leading: 16, bottom: 2, trailing: 16))
+
+        if let block, !isHighlighted {
+            blockLine(block, indent: true)
+        }
     }
 
-    private func blockLine(_ block: VQKhatmahBlock) -> some View {
+    private func blockLine(_ block: VQKhatmahBlock, indent: Bool = true) -> some View {
         let text = block.surahSpan.isEmpty ? block.pagesLabel : "\(block.pagesLabel) · \(block.surahSpan)"
         return readingLine(
-            icon: block.isCompleted ? "checkmark.circle.fill" : nil, text: text,
-            action: block.isCompleted ? nil : "Read", tint: mint, indent: true
+            icon: nil, text: text,
+            completed: block.isCompleted, tint: mint, indent: indent
         ) {
             VQRouter.shared.openReader(VQReaderTarget(page: block.resumePage))
         }
     }
 
     private func nightLine(done: Bool, label: String, indent: Bool) -> some View {
-        readingLine(icon: "moon.fill", text: label, action: done ? nil : "Recite", tint: gold, indent: indent) {
+        readingLine(icon: "moon.fill", text: label, completed: done, tint: gold, indent: indent) {
             dismiss()
             VQRouter.shared.tab = .home
             VQNightRecitation.shared.start(router: VQRouter.shared)
@@ -175,24 +238,39 @@ struct VQPrayerTimesPage: View {
     }
 
     private func readingLine(
-        icon: String?, text: String, action: String?, tint: Color, indent: Bool, perform: @escaping () -> Void
+        icon: String?, text: String, completed: Bool, tint: Color, indent: Bool, perform: @escaping () -> Void
     ) -> some View {
-        HStack(spacing: 6) {
-            if let icon { Image(systemName: icon).font(.caption).foregroundStyle(tint).accessibilityHidden(true) }
-            Text(text).font(.footnote).foregroundStyle(vq.textSecondary)
-            Spacer(minLength: 6)
-            if let action {
-                Button(action, action: perform)
-                    .font(.caption.weight(.bold)).foregroundStyle(tint)
-                    .padding(.horizontal, 12).padding(.vertical, 5)
-                    .background(tint.opacity(0.14), in: Capsule())
-                    .overlay(Capsule().stroke(tint.opacity(0.45), lineWidth: 1))
-                    .buttonStyle(.plain)
+        Button(action: perform) {
+            HStack(spacing: 6) {
+                if let icon {
+                    Image(systemName: icon)
+                        .font(.caption)
+                        .foregroundStyle(tint)
+                        .accessibilityHidden(true)
+                }
+                Text(text)
+                    .font(.footnote)
+                    .foregroundStyle(completed ? vq.textSecondary.opacity(0.65) : vq.textSecondary)
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                if completed {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(tint.opacity(0.85))
+                } else {
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(vq.textSecondary.opacity(0.6))
+                }
             }
+            .padding(.leading, indent ? 24 : 12)
+            .padding(.trailing, 12)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
         }
-        .padding(.leading, indent ? 24 : 0)
+        .buttonStyle(.plain)
         .listRowBackground(Color.clear)
-        .listRowInsets(EdgeInsets(top: 2, leading: 16, bottom: 4, trailing: 16))
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 4, trailing: 16))
     }
 
     private func updated(_ label: String) {

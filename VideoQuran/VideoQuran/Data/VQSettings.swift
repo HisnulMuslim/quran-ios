@@ -161,6 +161,8 @@ final class VQSettings: ObservableObject {
     }
     /// Hijri date shift in days (-2…+2) to match the local moon sighting (Prayer Times widget).
     @Published var hijriOffset: Int { didSet { store(hijriOffset, Keys.hijriOffset) } }
+    /// Whether the Prayer Times page shows the reading plan & Before Sleep rows under each prayer.
+    @Published var showReadingPlanInPrayerTimes: Bool { didSet { store(showReadingPlanInPrayerTimes, Keys.showPrayerPlan) } }
     /// Whether the reader was ever opened (Android getLastRead() != null): drives Continue Reading.
     var hasLastRead: Bool { UserDefaults.standard.object(forKey: Keys.lastPage) != nil }
     /// `nil` means Arabic only (no active translation).
@@ -192,6 +194,7 @@ final class VQSettings: ObservableObject {
         backdrop = VQBackdropChoice(storageValue: d.string(forKey: Keys.backdrop))
         lastReadPage = max(1, d.integer(forKey: Keys.lastPage))
         hijriOffset = min(max(d.integer(forKey: Keys.hijriOffset), VQHijri.offsetRange.lowerBound), VQHijri.offsetRange.upperBound)
+        showReadingPlanInPrayerTimes = d.object(forKey: Keys.showPrayerPlan) as? Bool ?? false
         let stored = d.object(forKey: Keys.activeTranslation) as? Int ?? VQTranslationCatalog.bundledEnglishId
         activeTranslationId = stored < 0 ? nil : stored
     }
@@ -229,6 +232,7 @@ final class VQSettings: ObservableObject {
         static let backdrop = "vq.video.backdrop"
         static let lastPage = "vq.lastPage"
         static let hijriOffset = "vq.hijriOffset"
+        static let showPrayerPlan = "vq.prayerTimes.showReadingPlan"
         static let videoHifzBlur = "vq.videoHifzBlur"
         static let activeTranslation = "vq.activeTranslationId"
     }
