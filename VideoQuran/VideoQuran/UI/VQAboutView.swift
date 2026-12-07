@@ -16,8 +16,8 @@ enum VQAppInfo {
     static let privacyPolicyURL = URL(string: "https://hisnulmuslimdua.com/privacy")!
     static let contactEmail = "hmkannada@gmail.com"
     static let contactSubject = "Video Quran App Support"
-    /// App Store id; set once the app is live. Until then Rate falls back to an App Store search.
-    static let appStoreId: String? = nil
+    /// App Store id for Video Quran (`com.quran.video`).
+    static let appStoreId: String? = "6843883026"
 
     static var version: String {
         let info = Bundle.main.infoDictionary

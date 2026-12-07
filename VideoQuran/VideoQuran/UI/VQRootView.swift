@@ -14,6 +14,7 @@ struct VQRootView: View {
     @StateObject private var router = VQRouter.shared
     @StateObject private var saved = VQSavedStore.shared
     @Environment(\.vq) private var vq
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView(selection: $router.tab) {
@@ -51,6 +52,12 @@ struct VQRootView: View {
             VQOnboardingView().vqThemed()
         }
         .overlay(alignment: .bottom) { VQToast().environmentObject(router) }
+        .overlay { VQAppUpdateOverlay() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await VQAppUpdate.shared.check() }
+            }
+        }
         .alert(
             "Could not play audio. Check internet connection.",
             isPresented: Binding(get: { player.errorMessage != nil }, set: { if !$0 { player.errorMessage = nil } }),
@@ -103,6 +110,9 @@ struct VQRootView: View {
         }
         if let period = env["VQ_PROTECTION_PLAY"].flatMap(VQProtectionPeriod.init(rawValue:)) {
             VQProtection.shared.start(period, router: router)
+        }
+        if let mode = env["VQ_UPDATE_TEST"] {
+            VQAppUpdate.shared.applyDebugOverride(mode)
         }
         switch env["VQ_SHEET"] {
         case "saved": router.sheet = .saved

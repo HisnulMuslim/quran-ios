@@ -57,5 +57,6 @@ final class VQBootstrap {
             await VQContainer.shared.audioUpdater.updateAudioIfNeeded()
         }
         Task { await VQAudioPlayer.shared.loadReciters() }
+        Task { await VQAppUpdate.shared.check() }
     }
 }

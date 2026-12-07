@@ -36,6 +36,7 @@
 		A1B2C3D4000000000000F013 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4000000000000F012 /* FirebaseMessaging */; };
 		A1B2C3D4000000000000F015 /* FirebaseCrashlytics in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4000000000000F014 /* FirebaseCrashlytics */; };
 		A1B2C3D4000000000000F017 /* FirebaseAnalyticsCore in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4000000000000F016 /* FirebaseAnalyticsCore */; };
+		A1B2C3D4000000000000F019 /* FirebaseRemoteConfig in Frameworks */ = {isa = PBXBuildFile; productRef = A1B2C3D4000000000000F018 /* FirebaseRemoteConfig */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -120,6 +121,7 @@
 				A1B2C3D4000000000000F013 /* FirebaseMessaging in Frameworks */,
 				A1B2C3D4000000000000F015 /* FirebaseCrashlytics in Frameworks */,
 				A1B2C3D4000000000000F017 /* FirebaseAnalyticsCore in Frameworks */,
+				A1B2C3D4000000000000F019 /* FirebaseRemoteConfig in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -206,6 +208,7 @@
 				A1B2C3D4000000000000F012 /* FirebaseMessaging */,
 				A1B2C3D4000000000000F014 /* FirebaseCrashlytics */,
 				A1B2C3D4000000000000F016 /* FirebaseAnalyticsCore */,
+				A1B2C3D4000000000000F018 /* FirebaseRemoteConfig */,
 			);
 			productName = VideoQuran;
 			productReference = A1B2C3D40000000000000006 /* VideoQuran.app */;
@@ -695,6 +698,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A1B2C3D4000000000000F001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseAnalyticsCore;
+		};
+		A1B2C3D4000000000000F018 /* FirebaseRemoteConfig */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1B2C3D4000000000000F001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseRemoteConfig;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
