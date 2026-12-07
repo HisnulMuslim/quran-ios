@@ -1,0 +1,106 @@
+"app_name" = "Salah Times";
+
+/* Navigation Tabs */
+"tab_prayer_times" = "Prayer Times";
+"tab_calendar" = "Calendar";
+"tab_qibla" = "Qibla Direction";
+"tab_location" = "Selected Location";
+
+/* Prayer Names */
+"prayer_fajr" = "Fajr";
+"prayer_sunrise" = "Sunrise";
+"prayer_dhuhr" = "Dhuhr";
+"prayer_asr" = "Asr";
+"prayer_maghrib" = "Maghrib";
+"prayer_isha" = "Isha";
+
+/* Prayer Times Screen */
+"next_prayer_at" = "%1$@ at %2$@";
+"countdown_hours_minutes" = "%1$dH %2$02dM";
+"countdown_minutes_only" = "%1$dM";
+"countdown_now" = "NOW";
+"cd_settings" = "Settings";
+"cd_previous_month" = "Previous month";
+"cd_next_month" = "Next month";
+"cd_toggle_prayer_alert" = "Toggle alert for %1$@";
+
+/* Calendar Screen */
+"weekday_sun" = "Sun";
+"weekday_mon" = "Mon";
+"weekday_tue" = "Tue";
+"weekday_wed" = "Wed";
+"weekday_thu" = "Thu";
+"weekday_fri" = "Fri";
+"weekday_sat" = "Sat";
+"calendar_today" = "Today";
+
+/* Qibla Screen */
+"qibla_enable_rotation" = "Enable Rotation";
+"qibla_compass_warning" = "Device's compass might not be accurate!";
+"qibla_no_sensor" = "Compass sensor unavailable on this device. Showing static Qibla bearing.";
+"qibla_aligned" = "Facing Qibla";
+"qibla_bearing_from_north" = "Qibla: %1$d° from North";
+"compass_n" = "N";
+"compass_e" = "E";
+"compass_s" = "S";
+"compass_w" = "W";
+
+/* Location Screen */
+"location_current_card_label" = "Selected Location";
+"location_auto_update" = "Always update your current location";
+"location_use_gps" = "Use Current Location";
+"location_detecting" = "Detecting location…";
+"location_search_hint" = "Enter city name";
+"location_search_online" = "Search \"%1$@\"";
+"location_no_results" = "No matching cities found";
+"location_updated" = "Location updated: %1$@";
+"location_failed" = "Could not detect location. Please select a city.";
+"location_permission_denied" = "Location permission denied";
+"location_gps_badge" = "GPS";
+
+/* Settings Screen */
+"settings_title" = "Settings";
+"settings_section_language" = "Language - اللغة";
+"settings_display_language" = "Display Language - لغة العرض";
+"language_system" = "System Default";
+"language_english" = "English";
+"language_arabic" = "العربية";
+
+"settings_section_prayer" = "Prayer Time Settings";
+"settings_calc_method" = "Prayer Times Method";
+"settings_asr_method" = "Asr Method";
+"asr_shafi" = "Shafi, Maliki and Hanbali";
+"asr_hanafi" = "Hanafi";
+"settings_hijri_offset" = "Hijri Date Adjustment";
+"hijri_offset_none" = "0 days (Default)";
+"hijri_offset_days" = "%1$+d day(s)";
+
+"settings_section_notifications" = "Notifications";
+"settings_notifications_title" = "Notifications";
+"settings_notifications_desc" = "Allow Salah Times to send notifications";
+"settings_iqama_title" = "Iqama Notifications";
+"settings_iqama_enabled" = "Enabled";
+"settings_iqama_disabled" = "Off";
+"settings_iqama_minutes_after" = "%1$d min after Adhan";
+"settings_sound_title" = "Notification Sound";
+"settings_sound_default" = "Default";
+"settings_sound_silent" = "Silent";
+
+"settings_section_appearance" = "Appearance";
+"settings_theme_title" = "Theme";
+"theme_system" = "System";
+"theme_dark" = "Dark";
+"theme_light" = "Light";
+
+"settings_section_about" = "About";
+"settings_about_title" = "Salah Times";
+"settings_about_subtitle" = "Simple, distraction-free prayer times · v%1$@";
+
+"action_done" = "Done";
+"action_cancel" = "Cancel";
+
+/* Notifications */
+"notif_prayer_title" = "Time for %1$@";
+"notif_prayer_body" = "%1$@ prayer time has begun (%2$@)";
+"notif_iqama_title" = "%1$@ Iqama";
+"notif_iqama_body" = "Iqama for %1$@ prayer (%2$@)";

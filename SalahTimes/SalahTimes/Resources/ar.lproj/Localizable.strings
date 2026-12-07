@@ -1,0 +1,106 @@
+"app_name" = "مواقيت الصلاة";
+
+/* Navigation Tabs */
+"tab_prayer_times" = "أوقات الصلاة";
+"tab_calendar" = "التقويم";
+"tab_qibla" = "اتجاه القبلة";
+"tab_location" = "الموقع المحدد";
+
+/* Prayer Names */
+"prayer_fajr" = "الفجر";
+"prayer_sunrise" = "الشروق";
+"prayer_dhuhr" = "الظهر";
+"prayer_asr" = "العصر";
+"prayer_maghrib" = "المغرب";
+"prayer_isha" = "العشاء";
+
+/* Prayer Times Screen */
+"next_prayer_at" = "%1$@ الساعة %2$@";
+"countdown_hours_minutes" = "%1$dس %2$02dد";
+"countdown_minutes_only" = "%1$dد";
+"countdown_now" = "الآن";
+"cd_settings" = "الإعدادات";
+"cd_previous_month" = "الشهر السابق";
+"cd_next_month" = "الشهر التالي";
+"cd_toggle_prayer_alert" = "تبديل تنبيه صلاة %1$@";
+
+/* Calendar Screen */
+"weekday_sun" = "الأحد";
+"weekday_mon" = "الإثنين";
+"weekday_tue" = "الثلاثاء";
+"weekday_wed" = "الأربعاء";
+"weekday_thu" = "الخميس";
+"weekday_fri" = "الجمعة";
+"weekday_sat" = "السبت";
+"calendar_today" = "اليوم";
+
+/* Qibla Screen */
+"qibla_enable_rotation" = "تفعيل التدوير";
+"qibla_compass_warning" = "قد لا تكون بوصلة الجهاز دقيقة!";
+"qibla_no_sensor" = "مستشعر البوصلة غير متوفر. يتم عرض زاوية القبلة الثابتة.";
+"qibla_aligned" = "باتجاه القبلة";
+"qibla_bearing_from_north" = "القبلة: %1$d° من الشمال";
+"compass_n" = "ش";
+"compass_e" = "شر";
+"compass_s" = "ج";
+"compass_w" = "غ";
+
+/* Location Screen */
+"location_current_card_label" = "الموقع المحدد";
+"location_auto_update" = "تحديث موقعك الحالي دائماً";
+"location_use_gps" = "استخدام موقعي الحالي";
+"location_detecting" = "جارٍ تحديد الموقع…";
+"location_search_hint" = "أدخل اسم المدينة";
+"location_search_online" = "بحث عن \"%1$@\"";
+"location_no_results" = "لم يتم العثور على مدن مطابقة";
+"location_updated" = "تم تحديث الموقع: %1$@";
+"location_failed" = "تعذر تحديد الموقع. يرجى اختيار مدينة.";
+"location_permission_denied" = "تم رفض إذن الموقع";
+"location_gps_badge" = "GPS";
+
+/* Settings Screen */
+"settings_title" = "الإعدادات";
+"settings_section_language" = "اللغة - Language";
+"settings_display_language" = "لغة العرض - Display Language";
+"language_system" = "النظام الافتراضي";
+"language_english" = "English";
+"language_arabic" = "العربية";
+
+"settings_section_prayer" = "إعدادات أوقات الصلاة";
+"settings_calc_method" = "طريقة حساب الأوقات";
+"settings_asr_method" = "مذهب العصر";
+"asr_shafi" = "الشافعي والمالكي والحنبلي";
+"asr_hanafi" = "الحنفي";
+"settings_hijri_offset" = "تعديل التاريخ الهجري";
+"hijri_offset_none" = "0 أيام (افتراضي)";
+"hijri_offset_days" = "%1$+d يوم";
+
+"settings_section_notifications" = "التنبيهات";
+"settings_notifications_title" = "التنبيهات";
+"settings_notifications_desc" = "السماح لتطبيق مواقيت الصلاة بإرسال التنبيهات";
+"settings_iqama_title" = "تنبيهات الإقامة";
+"settings_iqama_enabled" = "مفعّلة";
+"settings_iqama_disabled" = "معطّلة";
+"settings_iqama_minutes_after" = "بعد الأذان بـ %1$d دقيقة";
+"settings_sound_title" = "صوت التنبيه";
+"settings_sound_default" = "الافتراضي";
+"settings_sound_silent" = "صامت";
+
+"settings_section_appearance" = "المظهر";
+"settings_theme_title" = "السمة";
+"theme_system" = "النظام";
+"theme_dark" = "داكن";
+"theme_light" = "فاتح";
+
+"settings_section_about" = "حول التطبيق";
+"settings_about_title" = "مواقيت الصلاة";
+"settings_about_subtitle" = "أوقات صلاة بسيطة وبدون تشويش · v%1$@";
+
+"action_done" = "تم";
+"action_cancel" = "إلغاء";
+
+/* Notifications */
+"notif_prayer_title" = "حان وقت صلاة %1$@";
+"notif_prayer_body" = "دخل وقت صلاة %1$@ (%2$@)";
+"notif_iqama_title" = "إقامة صلاة %1$@";
+"notif_iqama_body" = "حان وقت إقامة صلاة %1$@ (%2$@)";
