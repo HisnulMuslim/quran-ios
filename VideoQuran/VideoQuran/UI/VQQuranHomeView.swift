@@ -184,6 +184,14 @@ struct VQQuranHomeView: View {
                                 .listRowBackground(Color.clear)
                         }
                     }
+                    // After 7 full days at this pace and today's portion read: "A bit more?".
+                    if let day = khatmah.today(), khatmah.stepUpOffer(day) != nil {
+                        Section {
+                            VQPlanStepUpCard()
+                                .listRowInsets(EdgeInsets())
+                                .listRowBackground(Color.clear)
+                        }
+                    }
                     // The Read card carries Continue Reading without a plan. With one, the plan card
                     // resumes the plan (reading it moves the plan's cursor, so the two stay together),
                     // and a page read outside it is only a one-line "Also reading" row.

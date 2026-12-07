@@ -869,3 +869,58 @@ private struct VQCityPicker: View {
     }
 }
 
+
+/// Today, after the plan card: once the whole portion was read on 7 days at this pace and today's
+/// is done, a gentle offer of the next step on the survey's ladder, starting tomorrow. "Not now"
+/// waits 30 days. Staying is presented as just as good (Bukhari 6464).
+struct VQPlanStepUpCard: View {
+    @ObservedObject private var store = VQKhatmahStore.shared
+    @Environment(\.vq) private var vq
+
+    var body: some View {
+        if let day = store.today(), let next = store.stepUpOffer(day) {
+            content(day, next: next)
+        }
+    }
+
+    private func finishKey(_ day: VQKhatmahDay, pagesPerDay: Int) -> String {
+        let remaining = max(1, VQKhatmahEngine.totalPages - day.completedPages)
+        let days = Int((Double(remaining) / Double(max(1, pagesPerDay))).rounded(.up))
+        return VQKhatmahEngine.addDays(VQKhatmahEngine.dateKey(), days)
+    }
+
+    @ViewBuilder
+    private func content(_ day: VQKhatmahDay, next: VQKhatmahPace) -> some View {
+        let plan = day.plan
+        let current = VQKhatmahStore.stepUpLabel(plan.pace, style: plan.style)
+        let nextLabel = VQKhatmahStore.stepUpLabel(next, style: plan.style)
+        let nowFinish = VQPlanSurvey.monthYear(finishKey(day, pagesPerDay: plan.pace.pagesPerDay))
+        let nextFinish = VQPlanSurvey.monthYear(finishKey(day, pagesPerDay: next.pagesPerDay))
+        VStack(alignment: .leading, spacing: 8) {
+            Text("A BIT MORE?").font(.caption2.weight(.bold)).tracking(0.8).foregroundStyle(vqGold)
+            Text("\(plan.paceFullDays?.count ?? 0) days on \(current), MashaAllah")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(vq.textPrimary)
+            Text(nowFinish == nextFinish
+                 ? "Ready for \(nextLabel)? Starts tomorrow."
+                 : "Ready for \(nextLabel)? Khatmah by ~\(nextFinish) instead of ~\(nowFinish). Starts tomorrow.")
+                .font(.footnote).foregroundStyle(vq.textSecondary)
+            Text("Staying at \(current) is good too. Consistency matters most.")
+                .font(.caption).italic().foregroundStyle(vq.textSecondary)
+            HStack(spacing: 10) {
+                Button("Try \(nextLabel)") { store.scheduleStepUp(to: next) }
+                    .buttonStyle(.borderedProminent)
+                    .tint(vq.accent)
+                Button("Not now") { store.snoozeStepUp() }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(vq.textSecondary)
+            }
+            .font(.subheadline.weight(.semibold))
+            .controlSize(.small)
+            .padding(.top, 2)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(vq.card, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(vqGold.opacity(0.45), lineWidth: 1))
+    }
+}

@@ -144,14 +144,15 @@ enum VQPlanSurvey {
             let i = min(max(index, 0), ladder.count - 1)
             let pace = ladder[i]
             let days = Int((Double(total) / Double(pace.pagesPerDay)).rounded(.up))
+            let planMinutes = Int((Double(pace.pagesPerDay) * reading.minutesPerPage).rounded(.up))
             return VQPlanSurveyResult(
                 pace: pace, style: style, targetEndDateKey: "",
                 pagesPerDay: pace.pagesPerDay,
-                minutesPerDay: Int((Double(pace.pagesPerDay) * reading.minutesPerPage).rounded(.up)),
+                minutesPerDay: planMinutes,
                 finishDateKey: VQKhatmahEngine.addDays(today, days - 1),
                 lighterIndex: i > 0 ? i - 1 : nil,
                 heavierIndex: i < ladder.count - 1 ? i + 1 : nil,
-                note: note
+                note: note ?? timeNote(planMinutes: planMinutes, chosen: minutes)
             )
         }
 
@@ -180,6 +181,17 @@ enum VQPlanSurvey {
             }
         }
         return ladderResult(fitting, note: nil)
+    }
+
+    /// The plan snaps down to the ladder (1, 2, 5, 10, 20 pages), so it can use less time than the
+    /// user chose ("30+" min → 5 pages, ~20 min). Say so, rather than look like the answer was ignored;
+    /// and say when "A bit more" goes past it.
+    static func timeNote(planMinutes: Int, chosen: Int) -> String? {
+        let chosenLabel = chosen >= (minuteChoices.last ?? 30) ? "\(chosen)+" : "\(chosen)"
+        let spare = chosen - planMinutes
+        if spare >= 5 { return "Fits in your \(chosenLabel) min, with ~\(spare) min to spare for reflection or review. Want more? Tap “A bit more”." }
+        if spare < 0, chosen < (minuteChoices.last ?? 30) { return "About \(-spare) min more than the \(chosenLabel) min you planned." }
+        return nil
     }
 
     private static func dayBeforeNextRamadan(now: Date) -> String? {
@@ -432,16 +444,17 @@ struct VQPlanSurveyView: View {
                                     .foregroundStyle(vq.textPrimary)
                             }
                         }
-                        Text("Minutes a day").font(.footnote.weight(.semibold)).foregroundStyle(vq.textSecondary).padding(.top, 6)
-                        HStack(spacing: 8) {
-                            ForEach(VQPlanSurvey.minuteChoices, id: \.self) { m in
-                                pill(m == 30 ? "30+" : "\(m)", selected: answers.minutes == m) { answers.minutes = m }
+                        if answers.style == .fiveSalah || (answers.style == .singleDaily && answers.readAfterChosen) {
+                            Text("Minutes a day").font(.footnote.weight(.semibold)).foregroundStyle(vq.textSecondary).padding(.top, 6)
+                            HStack(spacing: 8) {
+                                ForEach(VQPlanSurvey.minuteChoices, id: \.self) { m in
+                                    pill(m == 30 ? "30+" : "\(m)", selected: answers.minutes == m) { answers.minutes = m }
+                                }
                             }
-                        }
-                        primary("See my plan", enabled: answers.style != nil && answers.minutes != nil
-                            && (answers.style == .fiveSalah || answers.readAfterChosen)) {
-                            ladderOverride = nil
-                            step = 4
+                            primary("See my plan", enabled: answers.minutes != nil) {
+                                ladderOverride = nil
+                                step = 4
+                            }
                         }
                     }
                 default:
@@ -462,6 +475,8 @@ struct VQPlanSurveyView: View {
             }
             .padding(20)
             .animation(.easeOut(duration: 0.2), value: step)
+            .animation(.easeOut(duration: 0.2), value: answers.style)
+            .animation(.easeOut(duration: 0.2), value: answers.readAfterChosen)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(vq.background)
@@ -554,21 +569,25 @@ struct VQPlanSurveyView: View {
         // Outside Ramadan: an invitation, worded for how the user reads now.
         if offer == .regular || offer == .gentle {
             let regular = offer == .regular
-            VStack(alignment: .leading, spacing: 4) {
-                Text(regular ? "The way many finish every month" : "When you’re ready").font(.subheadline.weight(.bold)).foregroundStyle(gold)
-                Text(regular
-                     ? "4 pages after each Salah × 5 = 20 pages = 1 Juz’ a day = the whole Qur’an in 30 days. For you, ~\(fourPagesMinutes) min after each Salah."
-                     : "Many begin with 4 pages after each Salah: 1 Juz’ a day, the whole Qur’an in 30 days. For you, ~\(fourPagesMinutes) min after each Salah.")
-                    .font(.footnote).foregroundStyle(vq.textSecondary)
-                Button("Try it ›") { tryFourPages() }
-                .font(.subheadline.weight(.bold))
-                .foregroundStyle(vq.isDark ? hex(0x6FD3B8) : vq.accent)
-                .buttonStyle(.plain)
-                .padding(.top, 2)
+            Button { tryFourPages() } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(regular ? "The way many finish every month" : "When you’re ready").font(.subheadline.weight(.bold)).foregroundStyle(gold)
+                    Text(regular
+                         ? "4 pages after each Salah × 5 = 20 pages = 1 Juz’ a day = the whole Qur’an in 30 days. For you, ~\(fourPagesMinutes) min after each Salah."
+                         : "Many begin with 4 pages after each Salah: 1 Juz’ a day, the whole Qur’an in 30 days. For you, ~\(fourPagesMinutes) min after each Salah.")
+                        .font(.footnote).foregroundStyle(vq.textSecondary)
+                        .multilineTextAlignment(.leading)
+                    Text("Try it ›")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(vq.isDark ? hex(0x6FD3B8) : vq.accent)
+                        .padding(.top, 2)
+                }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(gold.opacity(0.45), lineWidth: 1))
+                .contentShape(RoundedRectangle(cornerRadius: 16))
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(gold.opacity(0.45), lineWidth: 1))
+            .buttonStyle(.plain)
         }
         Text(VQQuranDays.consistencyHadith).font(.footnote).italic().foregroundStyle(vq.textSecondary)
         Text("Your intention (optional)").font(.footnote.weight(.semibold)).foregroundStyle(vq.textSecondary)

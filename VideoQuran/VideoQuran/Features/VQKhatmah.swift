@@ -131,6 +131,13 @@ struct VQKhatmahPlan: Identifiable, Codable, Equatable {
     /// Gentle paces after each Salah: the Salahs the user reads after. Optional so plans saved
     /// before it decode; nil keeps their original Fajr (& Dhuhr).
     var salahs: [VQPrayerSlot]?
+    /// Days (date keys) the whole day's portion was read at the current pace; reset when the pace
+    /// changes. Drives the gentle "try a bit more" step-up on Today. Optional so older plans decode.
+    var paceFullDays: [String]?
+    /// A step up accepted on Today: the next ladder pace, applied when the next day starts.
+    var pendingPace: VQKhatmahPace?
+    /// "Not now" on the step-up: ask again on or after this date key.
+    var stepUpSnoozedUntil: String?
 
     /// The Salah each block of the day is read after, in order.
     var readingSalahs: [VQPrayerSlot] {
@@ -305,6 +312,12 @@ enum VQKhatmahEngine {
         next.dayStartPage = min(max(plan.currentPage, 1), totalPages)
         next.dayCompletedAll = false
         next.completedBlockTimestamps = [:]
+        if let pending = next.pendingPace {
+            if pending.isGentle { next.salahs = pending.resolveSalahs(next.salahs ?? []) }
+            next.pace = pending
+            next.pendingPace = nil
+            next.paceFullDays = []
+        }
         return next
     }
 
@@ -334,6 +347,9 @@ enum VQKhatmahEngine {
         }
         next.currentPage = max(end + 1, next.currentPage)
         next.dayCompletedAll = !dayRanges.isEmpty && end >= dayRanges.last!.1
+        if next.dayCompletedAll, !(next.paceFullDays ?? []).contains(today) {
+            next.paceFullDays = Array(((next.paceFullDays ?? []) + [today]).suffix(60))
+        }
         return (next, false)
     }
 
@@ -345,6 +361,7 @@ enum VQKhatmahEngine {
         next.currentPage = min(max(startPage, 1), totalPages)
         next.dayCompletedAll = false
         next.completedBlockTimestamps = next.completedBlockTimestamps.filter { $0.key < slotIndex }
+        next.paceFullDays?.removeAll { $0 == today }
         return next
     }
 
@@ -543,13 +560,54 @@ final class VQKhatmahStore: ObservableObject {
         updateActive {
             $0 = VQKhatmahEngine.normalize($0, today: today)
             if pace.isGentle { $0.salahs = pace.resolveSalahs($0.salahs ?? []) }
+            if $0.pace != pace { $0.paceFullDays = [] }
             $0.pace = pace
+            $0.pendingPace = nil
             $0.dayStartPage = min(max($0.currentPage, 1), VQKhatmahEngine.totalPages)
             $0.dayCompletedAll = false
             $0.completedBlockTimestamps = [:]
             if let targetEndDateKey { $0.targetEndDateKey = targetEndDateKey }
             else if pace == .targetDate, $0.targetEndDateKey.isEmpty { $0.targetEndDateKey = VQKhatmahEngine.addDays(today, 29) }
         }
+    }
+
+    // MARK: Step up ("a bit more")
+
+    /// Days at today's pace that make the step-up worth offering.
+    static let stepUpAfterDays = 7
+
+    /// The next pace up the survey's ladder, offered on Today once the user has read their whole
+    /// portion on `stepUpAfterDays` days at the current pace (any days, not a streak) and has
+    /// finished today's. Never for "finish by a date", at the top of the ladder, after a Khatmah,
+    /// while one is already scheduled, or within 30 days of "Not now".
+    func stepUpOffer(_ day: VQKhatmahDay) -> VQKhatmahPace? {
+        let plan = day.plan
+        guard !plan.isPaused, !plan.justCompletedKhatmah, plan.pendingPace == nil, day.isAllTodayDone,
+              (plan.paceFullDays?.count ?? 0) >= Self.stepUpAfterDays,
+              (plan.stepUpSnoozedUntil ?? "") <= VQKhatmahEngine.dateKey(),
+              let index = VQPlanSurvey.ladder.firstIndex(of: plan.pace),
+              index + 1 < VQPlanSurvey.ladder.count
+        else { return nil }
+        return VQPlanSurvey.ladder[index + 1]
+    }
+
+    /// Today's portion is already read, so the new pace starts with tomorrow's.
+    func scheduleStepUp(to pace: VQKhatmahPace) {
+        updateActive { $0.pendingPace = pace }
+        VQRouter.shared.showToast("From tomorrow: \(VQKhatmahStore.stepUpLabel(pace, style: activePlan?.style ?? .singleDaily))",
+                                  action: VQToastAction(title: "Undo") { [weak self] in self?.updateActive { $0.pendingPace = nil } })
+    }
+
+    /// "2 pages a day", or "1 page after each Salah" for the fixed after-Salah paces.
+    nonisolated static func stepUpLabel(_ pace: VQKhatmahPace, style: VQKhatmahStyle) -> String {
+        if style == .fiveSalah, pace.pagesPerSalah > 0 {
+            return "\(pace.pagesPerSalah) page\(pace.pagesPerSalah == 1 ? "" : "s") after each Salah"
+        }
+        return "\(pace.pagesPerDay) page\(pace.pagesPerDay == 1 ? "" : "s") a day"
+    }
+
+    func snoozeStepUp(days: Int = 30) {
+        updateActive { $0.stepUpSnoozedUntil = VQKhatmahEngine.addDays(VQKhatmahEngine.dateKey(), days) }
     }
 
     /// Gentle paces: which Salahs to read after. Today's done blocks stay done; only their Salah changes.
