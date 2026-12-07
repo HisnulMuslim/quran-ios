@@ -283,10 +283,10 @@ struct VQReaderView: View {
 
     private func blockName(_ block: VQKhatmahBlock) -> String { block.shortName }
 
-    /// Today's pending block that holds `page`, for the "Fajr · page 2 of 4" label.
+    /// Today's active unread block if it holds `page`, for the "Fajr · page 2 of 4" label.
     private func pendingBlock(containing page: Int) -> VQKhatmahBlock? {
-        guard let day = khatmah.today(), !day.plan.isPaused else { return nil }
-        return day.blocks.first { !$0.isCompleted && $0.contains(page: page) }
+        guard let next = khatmahNextBlock, next.contains(page: page) else { return nil }
+        return next
     }
 
     private func trackBlockEnd(_ page: Int) {

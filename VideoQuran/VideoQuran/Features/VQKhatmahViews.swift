@@ -19,6 +19,7 @@ struct VQKhatmahHomeCard: View {
     @EnvironmentObject private var router: VQRouter
     @EnvironmentObject private var player: VQAudioPlayer
     @Environment(\.vq) private var vq
+    @State private var earlierBlocksPrompt: VQKhatmahEarlierBlocksPrompt?
 
     var body: some View {
         TimelineView(.everyMinute) { context in
@@ -64,12 +65,21 @@ struct VQKhatmahHomeCard: View {
                 if day.plan.style == .fiveSalah {
                     HStack(spacing: 6) {
                         ForEach(day.blocks) { b in
-                            Text(b.prayer?.title ?? "")
-                                .font(.caption.weight(.semibold))
-                                .frame(maxWidth: .infinity).padding(.vertical, 7)
-                                .foregroundStyle(b.isCompleted ? vq.onAccentFill : vq.textPrimary)
-                                .background(b.isCompleted ? vq.accentFill : (b.id == block.id ? vq.pillBg : .clear), in: RoundedRectangle(cornerRadius: 8))
-                                .overlay(RoundedRectangle(cornerRadius: 8).stroke(b.id == block.id ? vq.activeBorder : vq.stroke, lineWidth: 1))
+                            Button {
+                                if let prompt = VQKhatmahEarlierBlocksPrompt.resolve(b, in: day.blocks) {
+                                    earlierBlocksPrompt = prompt
+                                } else {
+                                    router.openReader(VQReaderTarget(page: b.resumePage))
+                                }
+                            } label: {
+                                Text(b.prayer?.title ?? "")
+                                    .font(.caption.weight(.semibold))
+                                    .frame(maxWidth: .infinity).padding(.vertical, 7)
+                                    .foregroundStyle(b.isCompleted ? vq.onAccentFill : vq.textPrimary)
+                                    .background(b.isCompleted ? vq.accentFill : (b.id == block.id ? vq.pillBg : .clear), in: RoundedRectangle(cornerRadius: 8))
+                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(b.id == block.id ? vq.activeBorder : vq.stroke, lineWidth: 1))
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -92,6 +102,24 @@ struct VQKhatmahHomeCard: View {
         .padding(16)
         .background(vq.card, in: RoundedRectangle(cornerRadius: 18))
         .overlay(RoundedRectangle(cornerRadius: 18).stroke(vq.stroke, lineWidth: 1))
+        .sheet(item: $earlierBlocksPrompt) { prompt in
+            VQKhatmahEarlierBlocksSheet(
+                prompt: prompt,
+                onStartFromFirstUnread: { first in
+                    earlierBlocksPrompt = nil
+                    router.openReader(VQReaderTarget(page: first.resumePage))
+                },
+                onMarkEarlierAndReadTarget: { prompt in
+                    store.markEarlierDone(prompt)
+                    earlierBlocksPrompt = nil
+                    router.openReader(VQReaderTarget(page: prompt.targetBlock.startPage))
+                },
+                onJustOpenTarget: { target in
+                    earlierBlocksPrompt = nil
+                    router.openReader(VQReaderTarget(page: target.startPage))
+                }
+            )
+        }
     }
 
     /// The next landmark and one line of plan math (Tirmidhi / Bukhari references included).
@@ -142,6 +170,7 @@ struct VQKhatmahHomeCard: View {
 struct VQKhatmahSheet: View {
     @ObservedObject private var store = VQKhatmahStore.shared
     @EnvironmentObject private var router: VQRouter
+    @EnvironmentObject private var player: VQAudioPlayer
     @Environment(\.vq) private var vq
     @Environment(\.dismiss) private var dismiss
 
@@ -149,6 +178,7 @@ struct VQKhatmahSheet: View {
     @State private var tab: Tab = .today
     @State private var path: [Route] = []
     @State private var pendingToggle: VQKhatmahToggleRequest?
+    @State private var earlierBlocksPrompt: VQKhatmahEarlierBlocksPrompt?
 
     enum Route: Hashable { case newPlan, settings }
 
@@ -170,7 +200,13 @@ struct VQKhatmahSheet: View {
                             .listRowInsets(EdgeInsets())
                         }
                         switch tab {
-                        case .today: VQKhatmahTodaySections(onRead: read, pendingToggle: $pendingToggle)
+                        case .today:
+                            VQKhatmahTodaySections(
+                                onRead: read,
+                                onListen: listen,
+                                pendingToggle: $pendingToggle,
+                                earlierBlocksPrompt: $earlierBlocksPrompt
+                            )
                         case .plans: VQKhatmahPlansSections()
                         }
                     }
@@ -225,6 +261,24 @@ struct VQKhatmahSheet: View {
             } message: {
                 Text("You reached Page 604 of the Noble Qur’an. May Allah accept it from you.")
             }
+            .sheet(item: $earlierBlocksPrompt) { prompt in
+                VQKhatmahEarlierBlocksSheet(
+                    prompt: prompt,
+                    onStartFromFirstUnread: { first in
+                        earlierBlocksPrompt = nil
+                        read(first.resumePage)
+                    },
+                    onMarkEarlierAndReadTarget: { prompt in
+                        store.markEarlierDone(prompt)
+                        earlierBlocksPrompt = nil
+                        read(prompt.targetBlock.startPage)
+                    },
+                    onJustOpenTarget: { target in
+                        earlierBlocksPrompt = nil
+                        read(target.startPage)
+                    }
+                )
+            }
         }
         .tint(vq.isDark ? hex(0x6FD3B8) : vq.accent)
         .presentationDetents([.large])
@@ -239,6 +293,13 @@ struct VQKhatmahSheet: View {
     private func read(_ page: Int) {
         dismiss()
         router.openReader(VQReaderTarget(page: page))
+    }
+
+    private func listen(_ block: VQKhatmahBlock) {
+        guard let first = VQQuranRepository.shared.page(block.resumePage)?.firstVerse,
+              let last = VQQuranRepository.shared.page(block.endPage)?.lastVerse else { return }
+        dismiss()
+        player.play(first.array(to: last))
     }
 }
 
@@ -318,12 +379,142 @@ struct VQKhatmahToggleRequest: Identifiable {
     }
 }
 
+struct VQKhatmahEarlierBlocksPrompt: Identifiable {
+    let targetBlock: VQKhatmahBlock
+    let earlierBlocks: [VQKhatmahBlock]
+
+    var id: Int { targetBlock.id }
+    var firstUnreadBlock: VQKhatmahBlock { earlierBlocks.first! }
+    var lastUnreadBlock: VQKhatmahBlock { earlierBlocks.last! }
+    var unreadStartPage: Int { firstUnreadBlock.resumePage }
+    var unreadEndPage: Int { lastUnreadBlock.endPage }
+    var isSingleUnreadPage: Bool { unreadStartPage == unreadEndPage }
+    var unreadPagesLabel: String {
+        isSingleUnreadPage ? "Page \(unreadStartPage)" : "Pages \(unreadStartPage)–\(unreadEndPage)"
+    }
+
+    var title: String {
+        isSingleUnreadPage ? "\(unreadPagesLabel) comes first" : "\(unreadPagesLabel) come first"
+    }
+
+    var subtitle: String {
+        "Your plan counts pages in order, starting from Page \(unreadStartPage)."
+    }
+
+    var startBody: String {
+        if earlierBlocks.count == 1, targetBlock.slotIndex == lastUnreadBlock.slotIndex + 1 {
+            return "Read \(firstUnreadBlock.shortName) first — \(targetBlock.shortName) follows right after."
+        }
+        return "Read \(firstUnreadBlock.shortName) first — later blocks follow right after."
+    }
+
+    /// "Dhuhr", "Dhuhr and Asr", "Fajr, Dhuhr and Asr".
+    var earlierNames: String {
+        let list = earlierBlocks.map(\.shortName)
+        return list.count > 1 ? list.dropLast().joined(separator: ", ") + " and " + list.last! : (list.first ?? "")
+    }
+
+    var alreadyReadBody: String {
+        "Mark \(earlierNames) done and read \(targetBlock.shortName) (\(targetBlock.pagesLabel))."
+    }
+
+    static func resolve(_ targetBlock: VQKhatmahBlock, in blocks: [VQKhatmahBlock]) -> VQKhatmahEarlierBlocksPrompt? {
+        guard !targetBlock.isCompleted else { return nil }
+        let earlier = blocks.filter { $0.slotIndex < targetBlock.slotIndex && !$0.isCompleted }
+        guard !earlier.isEmpty else { return nil }
+        return VQKhatmahEarlierBlocksPrompt(targetBlock: targetBlock, earlierBlocks: earlier)
+    }
+}
+
+struct VQKhatmahEarlierBlocksSheet: View {
+    let prompt: VQKhatmahEarlierBlocksPrompt
+    let onStartFromFirstUnread: (VQKhatmahBlock) -> Void
+    let onMarkEarlierAndReadTarget: (VQKhatmahEarlierBlocksPrompt) -> Void
+    let onJustOpenTarget: (VQKhatmahBlock) -> Void
+
+    @Environment(\.vq) private var vq
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(prompt.title)
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(vq.textPrimary)
+                Text(prompt.subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(vq.textSecondary)
+            }
+            .padding(.bottom, 2)
+
+            Button { onStartFromFirstUnread(prompt.firstUnreadBlock) } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Start from Page \(prompt.unreadStartPage)")
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(vq.onAccentFill)
+                    Text(prompt.startBody)
+                        .font(.caption)
+                        .foregroundStyle(vq.onAccentFill.opacity(0.85))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(vq.accentFill, in: RoundedRectangle(cornerRadius: 14))
+            }
+            .buttonStyle(.plain)
+
+            Button { onMarkEarlierAndReadTarget(prompt) } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("I already read \(prompt.unreadPagesLabel)")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(vq.textPrimary)
+                    Text(prompt.alreadyReadBody)
+                        .font(.caption)
+                        .foregroundStyle(vq.textSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(vq.card, in: RoundedRectangle(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(vq.stroke, lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+
+            Button { onJustOpenTarget(prompt.targetBlock) } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Just open Page \(prompt.targetBlock.startPage)")
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(vq.textPrimary)
+                    Text("Won’t count toward your plan progress.")
+                        .font(.caption)
+                        .foregroundStyle(vq.textSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 24)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(vq.background)
+        .presentationDetents([.medium])
+        .presentationDragIndicator(.visible)
+    }
+}
+
 private struct VQKhatmahTodaySections: View {
     let onRead: (Int) -> Void
+    let onListen: (VQKhatmahBlock) -> Void
     @ObservedObject private var store = VQKhatmahStore.shared
     @Environment(\.vq) private var vq
     /// Shown by the sheet (an alert on a lazily loaded List section may never present).
     @Binding var pendingToggle: VQKhatmahToggleRequest?
+    @Binding var earlierBlocksPrompt: VQKhatmahEarlierBlocksPrompt?
 
     var body: some View {
         if let day = store.today() {
@@ -380,7 +571,13 @@ private struct VQKhatmahTodaySections: View {
                 .listRowBackground(vq.card)
             } else {
                 Section("Today’s Blocks") {
-                    ForEach(day.blocks) { block in blockRow(block) }
+                    ForEach(day.blocks) { block in
+                        blockRow(
+                            block,
+                            isNext: !block.isCompleted && block.id == day.nextPending?.id,
+                            day: day
+                        )
+                    }
                     if day.isAllTodayDone, !day.plan.justCompletedKhatmah {
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Today’s quota complete — MashaAllah!").font(.subheadline.weight(.semibold))
@@ -414,7 +611,7 @@ private struct VQKhatmahTodaySections: View {
         pendingToggle = VQKhatmahToggleRequest.resolve(block, store: store)
     }
 
-    private func blockRow(_ block: VQKhatmahBlock) -> some View {
+    private func blockRow(_ block: VQKhatmahBlock, isNext: Bool, day: VQKhatmahDay) -> some View {
         HStack(spacing: 12) {
             // The circle is the tick (Android): tap to mark read, tap again to mark unread.
             Button { toggle(block) } label: {
@@ -427,21 +624,54 @@ private struct VQKhatmahTodaySections: View {
             .buttonStyle(.borderless)
             .accessibilityLabel(block.isCompleted ? "\(block.shortName), read" : "\(block.shortName), not read")
             .accessibilityHint(block.isCompleted ? "Marks this block as unread" : "Marks this block as read")
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(block.title) · \(block.pagesLabel)").font(.subheadline.weight(.semibold))
-                Text(block.surahSpan).font(.caption).foregroundStyle(vq.textSecondary)
-                if block.isCompleted, let at = block.completedAt {
-                    Text("Done · \(at.formatted(date: .omitted, time: .shortened))").font(.caption2).foregroundStyle(vq.textSecondary)
-                } else if let adhan = block.adhanMinutes, let target = block.reminderMinutes {
-                    Text("~\(VQPrayerTimes.format12h(adhan)) · Target \(VQPrayerTimes.format12h(target))").font(.caption2).foregroundStyle(vq.textSecondary)
-                } else if let target = block.reminderMinutes {
-                    Text("Target \(VQPrayerTimes.format12h(target))").font(.caption2).foregroundStyle(vq.textSecondary)
+
+            Button {
+                if let prompt = VQKhatmahEarlierBlocksPrompt.resolve(block, in: day.blocks) {
+                    earlierBlocksPrompt = prompt
+                } else {
+                    onRead(block.resumePage)
                 }
+            } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(block.title) · \(block.pagesLabel)")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(block.isCompleted ? vq.textSecondary : vq.textPrimary)
+                    Text(block.surahSpan).font(.caption).foregroundStyle(vq.textSecondary)
+                    if block.isCompleted, let at = block.completedAt {
+                        Text("Done · \(at.formatted(date: .omitted, time: .shortened))").font(.caption2).foregroundStyle(vq.textSecondary)
+                    } else if let adhan = block.adhanMinutes, let target = block.reminderMinutes {
+                        Text("~\(VQPrayerTimes.format12h(adhan)) · Target \(VQPrayerTimes.format12h(target))").font(.caption2).foregroundStyle(vq.textSecondary)
+                    } else if let target = block.reminderMinutes {
+                        Text("Target \(VQPrayerTimes.format12h(target))").font(.caption2).foregroundStyle(vq.textSecondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            Spacer()
-            if !block.isCompleted {
-                Button("Read") { onRead(block.resumePage) }
-                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.small)
+            .buttonStyle(.borderless)
+
+            HStack(spacing: 8) {
+                if isNext, !day.plan.isPaused {
+                    Button("Read") { onRead(block.resumePage) }
+                        .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.small)
+                }
+                Button { onListen(block) } label: {
+                    Image(systemName: "headphones")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(vq.textPrimary)
+                        .frame(width: 30, height: 28)
+                        .background(vq.pillBg, in: RoundedRectangle(cornerRadius: 8))
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(vq.stroke, lineWidth: 1))
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Listen")
+                // No Read button here: the chevron shows the row itself opens (or asks first).
+                if !isNext, !day.plan.isPaused {
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(vq.textSecondary.opacity(0.6))
+                        .accessibilityHidden(true)
+                }
             }
         }
     }

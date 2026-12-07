@@ -17,6 +17,7 @@ struct VQPrayerTimesPage: View {
     @ObservedObject private var khatmah = VQKhatmahStore.shared
     @ObservedObject private var night = VQNightRecitation.shared
     @ObservedObject private var location = VQPrayerLocation.shared
+    @State private var earlierBlocksPrompt: VQKhatmahEarlierBlocksPrompt?
 
     private var mint: Color { vq.isDark ? hex(0x6FD3B8) : hex(0x0E7A5F) }
     private var gold: Color { vq.isDark ? vqGold : hex(0x8A6A1F) }
@@ -46,15 +47,34 @@ struct VQPrayerTimesPage: View {
                 }
             }
         }
+        .sheet(item: $earlierBlocksPrompt) { prompt in
+            VQKhatmahEarlierBlocksSheet(
+                prompt: prompt,
+                onStartFromFirstUnread: { first in
+                    earlierBlocksPrompt = nil
+                    VQRouter.shared.openReader(VQReaderTarget(page: first.resumePage))
+                },
+                onMarkEarlierAndReadTarget: { prompt in
+                    khatmah.markEarlierDone(prompt)
+                    earlierBlocksPrompt = nil
+                    VQRouter.shared.openReader(VQReaderTarget(page: prompt.targetBlock.startPage))
+                },
+                onJustOpenTarget: { target in
+                    earlierBlocksPrompt = nil
+                    VQRouter.shared.openReader(VQReaderTarget(page: target.startPage))
+                }
+            )
+        }
     }
 
     private func content(now: Date) -> some View {
         let state = VQPrayerTimesState.make(VQWidgetBridge.shared.makeSnapshot(now: now), at: now)
         let day = state.isTomorrow || !khatmah.isActive ? nil : khatmah.today(now: now)
         let blocks = day?.blocks ?? []
-        // The block the Today card calls "Ready now": its Salah has passed and it is still unread, so it
-        // is marked here even when the highlighted row is already the next prayer.
-        let dueSlot = day?.isNextReadyNow == true ? day?.nextPending?.slotIndex : nil
+        // The green book icon and active highlight sit strictly on the current unread block,
+        // never inside the next prayer's card.
+        let nextPendingSlot = day?.nextPending?.slotIndex
+        let isNextReadyNow = day?.isNextReadyNow == true
         // The night open now (after Isha, or after midnight until Fajr) and the shown day's evening.
         let nightKey = night.currentNightKey(now: now)
         let nightDone = nightKey.map { night.isDone(nightKey: $0) } ?? false
@@ -86,11 +106,27 @@ struct VQPrayerTimesPage: View {
 
                 ForEach(state.rows) { row in
                     let block = showPlan ? blocks.first(where: { $0.prayer != nil && $0.prayer == row.kind.slot }) : nil
-                    prayerRow(row, block: block, isDue: block != nil && block?.slotIndex == dueSlot)
+                    let isActiveBlock = block != nil && block?.slotIndex == nextPendingSlot
+                    prayerRow(
+                        row,
+                        block: block,
+                        isActiveBlock: isActiveBlock,
+                        showReadyTag: isActiveBlock && isNextReadyNow,
+                        allBlocks: blocks
+                    )
                 }
                 if showPlan {
                     // A one-session plan (no Salah slots): its block under the list.
-                    ForEach(blocks.filter { $0.prayer == nil }) { blockLine($0, indent: false, due: $0.slotIndex == dueSlot) }
+                    ForEach(blocks.filter { $0.prayer == nil }) { block in
+                        let isActiveBlock = block.slotIndex == nextPendingSlot
+                        blockLine(
+                            block,
+                            indent: false,
+                            isActive: isActiveBlock,
+                            showReadyTag: isActiveBlock && isNextReadyNow,
+                            allBlocks: blocks
+                        )
+                    }
                     if !khatmah.isActive, !state.isTomorrow {
                         readingLine(icon: "book", text: "Start a reading plan after each Salah", completed: false, tint: mint, indent: false) {
                             openSheet(.khatmah)
@@ -163,7 +199,13 @@ struct VQPrayerTimesPage: View {
     }
 
     @ViewBuilder
-    private func prayerRow(_ row: VQPrayerTimesState.Row, block: VQKhatmahBlock?, isDue: Bool) -> some View {
+    private func prayerRow(
+        _ row: VQPrayerTimesState.Row,
+        block: VQKhatmahBlock?,
+        isActiveBlock: Bool,
+        showReadyTag: Bool,
+        allBlocks: [VQKhatmahBlock]
+    ) -> some View {
         let highlight: Color? = switch row.status {
         case .next: mint
         case .now: gold
@@ -171,68 +213,62 @@ struct VQPrayerTimesPage: View {
         }
         let isHighlighted = highlight != nil
         let color: Color = row.status == .past ? vq.textSecondary.opacity(0.7) : (highlight ?? vq.textPrimary)
-        VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(row.kind.title).font(.body.weight(.semibold))
-                Spacer()
-                if row.status == .next { Text("Next").font(.caption.weight(.bold)) }
-                if row.status == .now { Text("Now").font(.caption.weight(.bold)) }
-                Text(row.date, style: .time).monospacedDigit()
-            }
-            .foregroundStyle(color)
-
-            if let block, isHighlighted {
-                let text = block.surahSpan.isEmpty ? block.pagesLabel : "\(block.pagesLabel) · \(block.surahSpan)"
-                Button {
-                    VQRouter.shared.openReader(VQReaderTarget(page: block.resumePage))
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "book")
-                            .font(.caption)
-                            .foregroundStyle(highlight ?? mint)
-                            .accessibilityHidden(true)
-                        Text(text)
-                            .font(.footnote)
-                            .foregroundStyle(block.isCompleted ? vq.textSecondary.opacity(0.65) : vq.textSecondary)
-                            .lineLimit(1)
-                        Spacer(minLength: 6)
-                        if isDue {
-                            Text("Ready now").font(.caption.weight(.bold)).foregroundStyle(mint)
-                        }
-                        if block.isCompleted {
-                            Image(systemName: "checkmark.circle.fill")
-                                .font(.caption)
-                                .foregroundStyle(mint.opacity(0.85))
-                        } else {
-                            Image(systemName: "chevron.right")
-                                .font(.caption2.weight(.semibold))
-                                .foregroundStyle(vq.textSecondary.opacity(0.6))
-                        }
-                    }
-                    .padding(.top, 8)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
+        let rowHeader = HStack {
+            Text(row.kind.title).font(.body.weight(.semibold))
+            Spacer()
+            if row.status == .next { Text("Next").font(.caption.weight(.bold)) }
+            if row.status == .now { Text("Now").font(.caption.weight(.bold)) }
+            Text(row.date, style: .time).monospacedDigit()
         }
+        .foregroundStyle(color)
         .padding(.horizontal, 12)
         .padding(.vertical, isHighlighted ? 10 : 8)
         .background((highlight ?? .clear).opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+        .contentShape(Rectangle())
+
+        Group {
+            if let block {
+                Button { handleBlockTap(block, in: allBlocks) } label: { rowHeader }
+                    .buttonStyle(.plain)
+            } else {
+                rowHeader
+            }
+        }
         .listRowBackground(Color.clear)
         .listRowInsets(EdgeInsets(top: isHighlighted ? 4 : 3, leading: 16, bottom: 2, trailing: 16))
 
-        if let block, !isHighlighted {
-            blockLine(block, indent: true, due: isDue)
+        if let block {
+            blockLine(
+                block,
+                indent: true,
+                isActive: isActiveBlock,
+                showReadyTag: showReadyTag,
+                allBlocks: allBlocks
+            )
         }
     }
 
-    private func blockLine(_ block: VQKhatmahBlock, indent: Bool = true, due: Bool = false) -> some View {
+    private func handleBlockTap(_ block: VQKhatmahBlock, in blocks: [VQKhatmahBlock]) {
+        if let prompt = VQKhatmahEarlierBlocksPrompt.resolve(block, in: blocks) {
+            earlierBlocksPrompt = prompt
+        } else {
+            VQRouter.shared.openReader(VQReaderTarget(page: block.resumePage))
+        }
+    }
+
+    private func blockLine(
+        _ block: VQKhatmahBlock,
+        indent: Bool = true,
+        isActive: Bool = false,
+        showReadyTag: Bool = false,
+        allBlocks: [VQKhatmahBlock] = []
+    ) -> some View {
         let text = block.surahSpan.isEmpty ? block.pagesLabel : "\(block.pagesLabel) · \(block.surahSpan)"
         return readingLine(
-            icon: due ? "book" : nil, text: text,
-            completed: block.isCompleted, tint: mint, indent: indent, due: due
+            icon: isActive ? "book" : nil, text: text,
+            completed: block.isCompleted, tint: mint, indent: indent, due: isActive, dueTag: showReadyTag
         ) {
-            VQRouter.shared.openReader(VQReaderTarget(page: block.resumePage))
+            handleBlockTap(block, in: allBlocks)
         }
     }
 
@@ -245,10 +281,11 @@ struct VQPrayerTimesPage: View {
     }
 
     private func readingLine(
-        icon: String?, text: String, completed: Bool, tint: Color, indent: Bool, due: Bool = false,
+        icon: String?, text: String, completed: Bool, tint: Color, indent: Bool, due: Bool = false, dueTag: Bool? = nil,
         perform: @escaping () -> Void
     ) -> some View {
-        Button(action: perform) {
+        let showReady = dueTag ?? due
+        return Button(action: perform) {
             HStack(spacing: 6) {
                 if let icon {
                     Image(systemName: icon)
@@ -261,7 +298,7 @@ struct VQPrayerTimesPage: View {
                     .foregroundStyle(completed ? vq.textSecondary.opacity(0.65) : (due ? vq.textPrimary : vq.textSecondary))
                     .lineLimit(1)
                 Spacer(minLength: 6)
-                if due {
+                if showReady, !completed {
                     Text("Ready now").font(.caption.weight(.bold)).foregroundStyle(tint)
                 }
                 if completed {

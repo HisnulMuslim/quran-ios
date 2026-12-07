@@ -379,6 +379,34 @@ enum VQKhatmahEngine {
 
     static func reminderMinute(adhan: Int, iqamah: Int, buffer: Int) -> Int { ((adhan + iqamah + buffer) % 1440 + 1440) % 1440 }
 
+    /// Gentle rollover message when a forward page swipe completes a block (or the day / Khatmah).
+    static func swipeCompletionMessage(
+        before: VQKhatmahPlan,
+        after: VQKhatmahPlan,
+        completedKhatmah: Bool,
+        today: String
+    ) -> String? {
+        guard after != before else { return nil }
+        if completedKhatmah { return "Khatmah completed" }
+        let normalizedBefore = normalize(before, today: today)
+        let finished = Set(after.completedBlockTimestamps.keys).subtracting(normalizedBefore.completedBlockTimestamps.keys)
+        guard let slot = finished.max() else { return nil }
+        let nameFor: (Int) -> String = { idx in
+            after.style == .fiveSalah ? (after.salah(forBlock: idx)?.title ?? "Block") : "Daily Block"
+        }
+        let finishedName = nameFor(slot)
+        let dayRanges = ranges(for: after, today: today)
+        if after.dayCompletedAll {
+            return "✓ \(finishedName) done · Today’s plan complete"
+        } else if slot + 1 < dayRanges.count {
+            let nextRange = dayRanges[slot + 1]
+            let nextPages = nextRange.0 == nextRange.1 ? "Page \(nextRange.0)" : "Pages \(nextRange.0)–\(nextRange.1)"
+            return "✓ \(finishedName) done · Keep going for \(nameFor(slot + 1)) (\(nextPages))"
+        } else {
+            return "\(finishedName) marked as read"
+        }
+    }
+
     static func day(for raw: VQKhatmahPlan, settings: VQPrayerSettings, now: Date = Date()) -> VQKhatmahDay {
         let today = dateKey(now)
         let plan = normalize(raw, today: today)
@@ -670,6 +698,15 @@ final class VQKhatmahStore: ObservableObject {
         showUndo(before, message: block.finishesKhatmah ? "Khatmah completed" : "\(block.shortName) marked as read")
     }
 
+    /// "I already read …" in the earlier-blocks sheet: ticks every unread block before the target in
+    /// one step, so it offers Undo like the reader ("Dhuhr and Asr marked as read · Undo").
+    func markEarlierDone(_ prompt: VQKhatmahEarlierBlocksPrompt) {
+        guard let before = activePlan else { return }
+        markCompleted(through: prompt.lastUnreadBlock.endPage)
+        guard activePlan != before else { return }
+        showUndo(before, message: "\(prompt.earlierNames) marked as read")
+    }
+
     /// Un-ticks a block (confirmed on the plan screen): it and later blocks become pending, reading
     /// resumes at its first page.
     func markNotDone(_ block: VQKhatmahBlock) {
@@ -711,13 +748,9 @@ final class VQKhatmahStore: ObservableObject {
         if completed { khatmahJustCompleted = true }
         afterReading(before: before, after: updated)
         // Pages inside a block count silently; a swipe that finishes a block was counted by the app,
-        // so it gets the "… · Undo" bar.
-        let finished = Set(updated.completedBlockTimestamps.keys).subtracting(before.completedBlockTimestamps.keys)
-        if completed {
-            showUndo(plan, message: "Khatmah completed")
-        } else if let slot = finished.max() {
-            let name = updated.style == .fiveSalah ? (updated.salah(forBlock: slot)?.title ?? "Block") : "Daily Block"
-            showUndo(plan, message: "\(name) marked as read")
+        // so it gets a gentle encouragement + Undo bar.
+        if let message = VQKhatmahEngine.swipeCompletionMessage(before: plan, after: updated, completedKhatmah: completed, today: today) {
+            showUndo(plan, message: message)
         }
     }
 
