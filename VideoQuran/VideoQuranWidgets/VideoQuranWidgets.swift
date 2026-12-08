@@ -50,6 +50,7 @@ struct VQTodayWidgetEntryView: View {
         VQWidgetView(state: entry.state, size: size)
             .widgetURL(entry.state.link)
             .containerBackground(for: .widget) { background }
+            .environment(\.vqWidgetPalette, palette)
     }
 
     private var size: VQWidgetSize {
@@ -63,13 +64,16 @@ struct VQTodayWidgetEntryView: View {
         }
     }
 
+    /// The theme picked on the app's Widgets page (App Group).
+    private let palette = VQWidgetPalette(theme: .saved)
+
     @ViewBuilder
     private var background: some View {
         switch family {
         case .accessoryCircular, .accessoryRectangular, .accessoryInline:
             AccessoryWidgetBackground().opacity(family == .accessoryCircular ? 1 : 0)
         default:
-            VQWidgetPalette.background
+            palette.background
         }
     }
 }
@@ -127,12 +131,14 @@ struct VQPrayerTimesProvider: TimelineProvider {
 
 struct VQPrayerTimesEntryView: View {
     let entry: VQPrayerTimesEntry
+    private let palette = VQWidgetPalette(theme: .saved)
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
         VQPrayerTimesWidgetView(state: entry.state, size: family == .systemSmall ? .small : family == .systemMedium ? .medium : .large)
             .widgetURL(VQWidgetLink.prayers)
-            .containerBackground(for: .widget) { VQWidgetPalette.background }
+            .containerBackground(for: .widget) { palette.background }
+            .environment(\.vqWidgetPalette, palette)
     }
 }
 
@@ -144,6 +150,7 @@ struct VQPrayerTimesWidget: Widget {
         .configurationDisplayName("Prayer Times")
         .description("Today's prayer times with the Hijri date and a countdown to the next one.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .contentMarginsDisabled()
     }
 }
 
@@ -173,12 +180,14 @@ struct VQRecitationsProvider: TimelineProvider {
 
 struct VQRecitationsEntryView: View {
     let entry: VQRecitationsEntry
+    private let palette = VQWidgetPalette(theme: .saved)
     @Environment(\.widgetFamily) private var family
 
     var body: some View {
         VQRecitationsWidgetView(recitations: entry.recitations, size: family == .systemSmall ? .small : family == .systemMedium ? .medium : .large)
             .widgetURL(entry.recitations.first.map { VQWidgetLink.recite($0.id) } ?? VQWidgetLink.night)
-            .containerBackground(for: .widget) { VQWidgetPalette.background }
+            .containerBackground(for: .widget) { palette.background }
+            .environment(\.vqWidgetPalette, palette)
     }
 }
 
@@ -193,6 +202,104 @@ struct VQRecitationsWidget: Widget {
     }
 }
 
+// MARK: - Daily Ayah
+
+struct VQDailyAyahEntry: TimelineEntry {
+    let date: Date
+    let ayah: VQWidgetSnapshot.DailyAyah
+}
+
+struct VQDailyAyahProvider: TimelineProvider {
+    func placeholder(in context: Context) -> VQDailyAyahEntry { entry() }
+
+    func getSnapshot(in context: Context, completion: @escaping (VQDailyAyahEntry) -> Void) {
+        completion(entry())
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<VQDailyAyahEntry>) -> Void) {
+        let now = Date()
+        let nextMidnight = Calendar.current.startOfDay(for: VQDayKey.adding(days: 1, to: now))
+        completion(Timeline(entries: [entry()], policy: .after(nextMidnight)))
+    }
+
+    private func entry() -> VQDailyAyahEntry {
+        VQDailyAyahEntry(date: Date(), ayah: VQWidgetShared.load()?.dailyAyah ?? VQWidgetSnapshot.fallbackDailyAyah)
+    }
+}
+
+struct VQDailyAyahEntryView: View {
+    let entry: VQDailyAyahEntry
+    private let palette = VQWidgetPalette(theme: .saved)
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        VQDailyAyahWidgetView(ayah: entry.ayah, size: family == .systemSmall ? .small : family == .systemMedium ? .medium : .large)
+            .widgetURL(VQWidgetLink.dailyAyah(sura: entry.ayah.sura, startAyah: entry.ayah.startAyah, endAyah: entry.ayah.endAyah))
+            .containerBackground(for: .widget) { palette.background }
+            .environment(\.vqWidgetPalette, palette)
+    }
+}
+
+struct VQDailyAyahWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: VQWidgetShared.dailyAyahKind, provider: VQDailyAyahProvider()) { entry in
+            VQDailyAyahEntryView(entry: entry)
+        }
+        .configurationDisplayName("Daily Ayah")
+        .description("Today’s verse with Arabic, translation, and one tap to watch.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .contentMarginsDisabled()
+    }
+}
+
+// MARK: - My Qur'an Journey
+
+struct VQJourneyEntry: TimelineEntry {
+    let date: Date
+    let journey: VQWidgetSnapshot.Journey
+}
+
+struct VQJourneyProvider: TimelineProvider {
+    func placeholder(in context: Context) -> VQJourneyEntry { entry() }
+
+    func getSnapshot(in context: Context, completion: @escaping (VQJourneyEntry) -> Void) {
+        completion(entry())
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<VQJourneyEntry>) -> Void) {
+        completion(Timeline(entries: [entry()], policy: .never))
+    }
+
+    private func entry() -> VQJourneyEntry {
+        VQJourneyEntry(date: Date(), journey: VQWidgetShared.load()?.journey ?? VQWidgetSnapshot.fallbackJourney)
+    }
+}
+
+struct VQJourneyEntryView: View {
+    let entry: VQJourneyEntry
+    private let palette = VQWidgetPalette(theme: .saved)
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        VQJourneyWidgetView(journey: entry.journey, size: family == .systemSmall ? .small : family == .systemMedium ? .medium : .large)
+            .widgetURL(VQWidgetLink.journey)
+            .containerBackground(for: .widget) { palette.background }
+            .environment(\.vqWidgetPalette, palette)
+    }
+}
+
+struct VQJourneyWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: VQWidgetShared.journeyKind, provider: VQJourneyProvider()) { entry in
+            VQJourneyEntryView(entry: entry)
+        }
+        .configurationDisplayName("My Qur’an Journey")
+        .description("Your days with the Qur’an, 7-day activity dots, daily goal, and next milestone.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
+        .contentMarginsDisabled()
+    }
+}
+
 @main
 struct VideoQuranWidgetBundle: WidgetBundle {
     var body: some Widget {
@@ -200,5 +307,7 @@ struct VideoQuranWidgetBundle: WidgetBundle {
         VQTodayWidget()
         VQNextPrayerWidget()
         VQRecitationsWidget()
+        VQDailyAyahWidget()
+        VQJourneyWidget()
     }
 }

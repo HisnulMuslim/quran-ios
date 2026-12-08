@@ -1,10 +1,10 @@
 "app_name" = "Salah Times";
 
 /* Navigation Tabs */
-"tab_prayer_times" = "Prayer Times";
+"tab_prayer_times" = "Prayers";
 "tab_calendar" = "Calendar";
-"tab_qibla" = "Qibla Direction";
-"tab_location" = "Selected Location";
+"tab_qibla" = "Qibla";
+"tab_location" = "Location";
 
 /* Prayer Names */
 "prayer_fajr" = "Fajr";
@@ -15,7 +15,7 @@
 "prayer_isha" = "Isha";
 
 /* Prayer Times Screen */
-"next_prayer_at" = "%1$@ at %2$@";
+"next_prayer_at" = "%1$@ · %2$@";
 "countdown_hours_minutes" = "%1$dH %2$02dM";
 "countdown_minutes_only" = "%1$dM";
 "countdown_now" = "NOW";
@@ -104,3 +104,35 @@
 "notif_prayer_body" = "%1$@ prayer time has begun (%2$@)";
 "notif_iqama_title" = "%1$@ Iqama";
 "notif_iqama_body" = "Iqama for %1$@ prayer (%2$@)";
+
+/* Widgets */
+"cd_widgets" = "Home Screen Widgets";
+"widgets_screen_title" = "Home Screen Widgets";
+"widgets_settings_section" = "Home Screen Widgets";
+"widgets_settings_item" = "Add Widgets";
+"widgets_settings_desc" = "Add prayer times, upcoming salah, or Hijri date & time widgets";
+"widget_prayer_name" = "Prayer Times";
+"widget_prayer_desc" = "Full daily prayer schedule with Hijri date, highlighted bands, and live countdown.";
+"widget_upcoming_name" = "Upcoming Salah";
+"widget_upcoming_desc" = "Compact widget showing only the next prayer time and live countdown.";
+"widget_datetime_name" = "Date & Time";
+"widget_datetime_desc" = "Compact live clock with Hijri and Gregorian dates.";
+"widgets_how_to_add" = "How to add to your Home Screen";
+"widgets_ios_step_1" = "Touch and hold an empty area on your Home Screen until the apps jiggle.";
+"widgets_ios_step_2" = "Tap Edit at the top (or + on older iPhones), then tap Add Widget.";
+"widgets_ios_step_3" = "Search Salah Times, choose Prayer Times, Upcoming Salah, or Date & Time, and tap Add Widget.";
+"widget_style_title" = "Widget Style";
+"widget_style_charcoal" = "Charcoal Mint";
+"widget_style_charcoal_gold" = "Charcoal Gold";
+"widget_style_frosted_glass" = "Dark Indigo";
+"widget_style_midnight_gold" = "Midnight Blue";
+"widget_style_emerald" = "Deep Emerald";
+"widget_style_light" = "Light";
+"cd_theme" = "App & Widget Theme";
+"theme_picker_title" = "Choose Theme";
+"settings_hijri_maghrib_title" = "Hijri Day Starts at Maghrib";
+"settings_hijri_maghrib_desc" = "Advance the Hijri date at sunset";
+"iqama_in_fmt" = "%1$@ Iqama in %2$@";
+"iqama_badge_fmt" = "IQ %1$dM";
+"last_third_label" = "Last Third of the Night";
+"widget_tomorrow_fmt" = "Tomorrow · %1$@";

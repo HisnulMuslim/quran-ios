@@ -15,7 +15,7 @@ struct LocationView: View {
     @State private var statusMessage: String?
 
     var body: some View {
-        let colors = SalahColors.forScheme(colorScheme)
+        let colors = SalahColors.forTheme(store.settings.widgetTheme)
         let settings = store.settings
         let locale = store.activeLocale
 

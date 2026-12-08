@@ -192,7 +192,7 @@ struct VQReaderView: View {
             Spacer()
             headerIcon("arrowshape.turn.up.right", "Jump to Ayah") { router.sheet = .jump(selectionStart ?? pageFirstVerse) }
             headerIcon("character.bubble", "Quran Translations") { router.sheet = .translations }
-            headerIcon("slider.horizontal.3", "Reader & Reciter Settings") { router.sheet = .settings(.reading, readerTitle: true) }
+            headerIcon("slider.horizontal.3", "Reader & Reciter Settings") { router.sheet = .readerSettings }
         }
         .buttonStyle(.plain)
         .foregroundStyle(colors.text)

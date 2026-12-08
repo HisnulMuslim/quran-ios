@@ -121,4 +121,83 @@ final class SalahTimesCoreTests: XCTestCase {
         XCTAssertEqual(mutedEvents.first?.slot, .dhuhr)
         XCTAssertFalse(mutedEvents.contains(where: { $0.slot == .fajr }))
     }
+
+    func testWidgetScheduleStateHighlightsNextAndKeepsTodayUntilMidnight() {
+        let snapshot = SalahWidgetSnapshot(
+            cityName: "Riyadh",
+            latitude: 24.7136,
+            longitude: 46.6753,
+            timeZoneId: "Asia/Riyadh",
+            calcMethod: .ummAlQura,
+            asrMadhab: .shafi,
+            hijriOffsetDays: 0,
+            languageRaw: "en"
+        )
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = snapshot.timeZone
+
+        let afternoon = cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 13, minute: 0))!
+        let afternoonState = SalahWidgetScheduleState.make(snapshot, at: afternoon)
+        XCTAssertEqual(afternoonState.next.slot, .asr)
+        XCTAssertEqual(afternoonState.rows.first(where: { $0.slot == .asr })?.status, .next)
+        XCTAssertEqual(afternoonState.rows.first(where: { $0.slot == .fajr })?.status, .past)
+
+        let lateNight = cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 23, minute: 0))!
+        let nightState = SalahWidgetScheduleState.make(snapshot, at: lateNight)
+        // Still today's list late at night: every time past, the next is tomorrow's Fajr.
+        XCTAssertEqual(nightState.next.slot, .fajr)
+        XCTAssertTrue(nightState.next.date > lateNight)
+        XCTAssertEqual(Set(nightState.rows.map(\.status)), [.past])
+        XCTAssertEqual(cal.component(.day, from: nightState.day), 7)
+    }
+
+    func testWidgetThemeDefaultsToCharcoalAndPersists() {
+        let suiteName = "test.salah.widget.theme.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = PrayerSettingsStore(defaults: defaults)
+        XCTAssertEqual(store.settings.widgetTheme, .charcoal)
+        XCTAssertEqual(SalahWidgetSnapshot.load(from: defaults).widgetTheme, .charcoal)
+
+        for theme in SalahWidgetTheme.allCases {
+            store.settings.widgetTheme = theme
+            XCTAssertEqual(SalahWidgetSnapshot.load(from: defaults).widgetTheme, theme)
+        }
+    }
+
+    func testIqamaWindowHijriAtMaghribAndLastThird() {
+        let snapshot = SalahWidgetSnapshot(
+            cityName: "Riyadh",
+            latitude: 24.7136,
+            longitude: 46.6753,
+            timeZoneId: "Asia/Riyadh",
+            calcMethod: .ummAlQura,
+            asrMadhab: .shafi,
+            hijriOffsetDays: 0,
+            languageRaw: "en"
+        )
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = snapshot.timeZone
+
+        let morning = cal.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 10, minute: 0))!
+        let morningState = SalahWidgetScheduleState.make(snapshot, at: morning)
+        let dhuhrDate = morningState.rows.first(where: { $0.slot == .dhuhr })!.date
+
+        let duringIqama = dhuhrDate.addingTimeInterval(60)
+        let duringState = SalahWidgetScheduleState.make(snapshot, at: duringIqama)
+        XCTAssertEqual(duringState.activeIqama?.slot, .dhuhr)
+        XCTAssertEqual(duringState.rows.first(where: { $0.slot == .dhuhr })?.status, .now)
+
+        let afterIqama = dhuhrDate.addingTimeInterval(TimeInterval(snapshot.iqamaMinutes(for: .dhuhr) * 60 + 60))
+        let afterState = SalahWidgetScheduleState.make(snapshot, at: afterIqama)
+        XCTAssertNil(afterState.activeIqama)
+        XCTAssertEqual(afterState.rows.first(where: { $0.slot == .dhuhr })?.status, .past)
+
+        let maghribDate = morningState.rows.first(where: { $0.slot == .maghrib })!.date
+        let afterMaghrib = maghribDate.addingTimeInterval(60)
+        let maghribState = SalahWidgetScheduleState.make(snapshot, at: afterMaghrib)
+        XCTAssertNotEqual(maghribState.hijri, morningState.hijri)
+        XCTAssertGreaterThan(maghribState.lastThirdDate, maghribDate)
+    }
 }

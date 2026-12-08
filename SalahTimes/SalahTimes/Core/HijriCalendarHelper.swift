@@ -108,10 +108,11 @@ enum HijriCalendarHelper {
     static func formatGregorianFull(_ date: Date, timeZone: TimeZone, locale: Locale = .current) -> String {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = timeZone
+        let weekday = weekdayName(dayOfWeek1Based: cal.component(.weekday, from: date), locale: locale)
         let day = cal.component(.day, from: date)
         let month = gregorianMonthName(cal.component(.month, from: date), locale: locale)
         let year = cal.component(.year, from: date)
-        return String(format: "%02d %@ %d", day, month, year)
+        return String(format: "%@, %02d %@ %d", weekday, day, month, year)
     }
 
     static func formatHijriFull(
@@ -122,7 +123,6 @@ enum HijriCalendarHelper {
     ) -> String {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = timeZone
-        let weekday = weekdayName(dayOfWeek1Based: cal.component(.weekday, from: date), locale: locale)
         let hijri = gregorianToHijri(
             year: cal.component(.year, from: date),
             month1Based: cal.component(.month, from: date),
@@ -130,7 +130,7 @@ enum HijriCalendarHelper {
             offsetDays: offsetDays
         )
         let month = hijriMonthName(hijri.month1Based, locale: locale)
-        return "\(weekday) \(hijri.day) \(month) \(hijri.year)"
+        return "\(hijri.day) \(month) \(hijri.year)"
     }
 
     static func formatHijriMonthSpan(

@@ -146,6 +146,8 @@ struct VQQuranHomeView: View {
 
     private var isQuerying: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
 
+    @State private var showQuranSettings = false
+
     private var path: Binding<[VQReaderTarget]> { mode == .quran ? $router.quranPath : $router.homePath }
 
     var body: some View {
@@ -299,7 +301,10 @@ struct VQQuranHomeView: View {
                             .background(vq.pillBg, in: Capsule())
                     }
                     .accessibilityLabel("Quran Translations")
-                    Button { router.sheet = .settings(.general, readerTitle: false) } label: { Image(systemName: "slider.horizontal.3") }
+                    Button {
+                        // A pushed page on this tab's stack, so Quran keeps its tab (Android HomeSettingsScreen).
+                        if mode == .home { router.openHomeSettings() } else { showQuranSettings = true }
+                    } label: { Image(systemName: "slider.horizontal.3") }
                         .accessibilityLabel("Settings")
                     VQMoreMenu()
                 }
@@ -315,6 +320,12 @@ struct VQQuranHomeView: View {
             }
             .navigationDestination(item: mode == .home ? $router.recitationRoute : .constant(nil)) { route in
                 VQRecitationRouteView(route: route)
+            }
+            .navigationDestination(isPresented: mode == .home ? $router.showHomeSettings : $showQuranSettings) {
+                VQHomeSettingsView()
+            }
+            .navigationDestination(isPresented: mode == .home ? $router.showAbout : .constant(false)) {
+                VQAboutView()
             }
         }
     }
@@ -762,17 +773,21 @@ struct VQMoreMenu: View {
 
     var body: some View {
         Menu {
-            Button { router.sheet = .jump(nil) } label: { Label("Jump to Ayah", systemImage: "arrow.uturn.right") }
-            Button { router.sheet = .khatmah } label: { Label("Reading Plan", systemImage: "calendar.badge.checkmark") }
-            Button { router.openJournal() } label: { Label("My Qur’an Journey", systemImage: "map") }
-            Divider()
-            Button { VQAppInfo.rateApp(openURL) } label: { Label("Rate App", systemImage: "star") }
-            Button { VQAppInfo.shareApp() } label: { Label("Share App", systemImage: "square.and.arrow.up") }
-            Button { VQAppInfo.contactUs(openURL) } label: { Label("Contact Us", systemImage: "envelope") }
-            Button { VQAppInfo.moreApps(openURL) } label: { Label("More Apps", systemImage: "square.grid.2x2") }
-            Divider()
-            Button { router.sheet = .aboutUs } label: { Label("About Us", systemImage: "info.circle") }
-            Button { router.sheet = .aboutSources } label: { Label("About Sources", systemImage: "books.vertical") }
+            Section {
+                Button { router.sheet = .saved } label: { Label("Saved & Tags", systemImage: "bookmark") }
+                Button { router.sheet = .jump(nil) } label: { Label("Jump to Ayah", systemImage: "arrow.uturn.right") }
+                Button { router.sheet = .khatmah } label: { Label("Reading Plan", systemImage: "calendar.badge.checkmark") }
+                Button { router.openJournal() } label: { Label("My Qur’an Journey", systemImage: "map") }
+                Button { router.openRecitations() } label: { Label("Recitations & Routines", systemImage: "list.bullet.rectangle") }
+                Button { router.openPrayerTimes() } label: { Label("Prayer Times", systemImage: "clock") }
+                Button { router.sheet = .widgets } label: { Label("Widgets", systemImage: "rectangle.3.group") }
+            }
+            Section {
+                Button { VQAppInfo.rateApp(openURL) } label: { Label("Rate App", systemImage: "star") }
+                Button { VQAppInfo.shareApp() } label: { Label("Share App", systemImage: "square.and.arrow.up") }
+                Button { VQAppInfo.moreApps(openURL) } label: { Label("More Apps", systemImage: "square.grid.2x2") }
+                Button { router.openAbout() } label: { Label("About Us", systemImage: "info.circle") }
+            }
         } label: {
             Image(systemName: "ellipsis.circle")
         }

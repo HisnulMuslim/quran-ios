@@ -18,13 +18,18 @@ final class VQNotificationAsk: ObservableObject {
     static let shared = VQNotificationAsk()
 
     private static let dismissedKey = "vq.notificationAsk.dismissed"
+    private static let snoozeUntilKey = "vq.notificationAsk.snoozeUntil"
+    private static let notNowCountKey = "vq.notificationAsk.notNowCount"
+    private static let snoozeDays: TimeInterval = 14 * 24 * 60 * 60
 
     @Published private(set) var status: UNAuthorizationStatus = .authorized
     @Published private(set) var dismissed = UserDefaults.standard.bool(forKey: dismissedKey)
+    @Published private(set) var snoozeUntil = UserDefaults.standard.double(forKey: snoozeUntilKey)
 
-    /// Shown while banners are not allowed yet and the person has not said no.
+    /// Shown while banners are not allowed yet, not permanently dismissed, and not snoozed.
     var shouldAsk: Bool {
-        !dismissed && (status == .notDetermined || status == .provisional)
+        guard !dismissed, (status == .notDetermined || status == .provisional) else { return false }
+        return snoozeUntil <= 0 || Date().timeIntervalSince1970 >= snoozeUntil
     }
 
     /// Launch: quiet permission if never asked, then the current status.
@@ -46,10 +51,20 @@ final class VQNotificationAsk: ObservableObject {
         await refresh()
     }
 
+    /// First "Not now" snoozes for 14 days; second "Not now" hides permanently.
     func dismiss() {
-        dismissed = true
-        UserDefaults.standard.set(true, forKey: Self.dismissedKey)
-        VQFirebase.logEvent("notification_ask", ["result": "not_now"])
+        let defaults = UserDefaults.standard
+        let count = defaults.integer(forKey: Self.notNowCountKey) + 1
+        defaults.set(count, forKey: Self.notNowCountKey)
+        if count >= 2 {
+            dismissed = true
+            defaults.set(true, forKey: Self.dismissedKey)
+        } else {
+            let next = Date().timeIntervalSince1970 + Self.snoozeDays
+            snoozeUntil = next
+            defaults.set(next, forKey: Self.snoozeUntilKey)
+        }
+        VQFirebase.logEvent("notification_ask", ["result": "not_now", "count": "\(count)"])
     }
 }
 

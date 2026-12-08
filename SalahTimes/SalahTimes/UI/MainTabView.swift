@@ -30,9 +30,12 @@ struct MainTabView: View {
 
     @State private var selectedTab: SalahMainTab = .prayerTimes
     @State private var showSettings = false
+    @State private var showWidgets = false
+    @State private var showThemePicker = false
 
     var body: some View {
-        let colors = SalahColors.forScheme(colorScheme)
+        let colors = SalahColors.forTheme(store.settings.widgetTheme)
+        let sheetScheme: ColorScheme = store.settings.widgetTheme == .light ? .light : .dark
 
         VStack(spacing: 0) {
             // Top Bar
@@ -41,6 +44,28 @@ struct MainTabView: View {
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(colors.onSurface)
                 Spacer()
+                Button {
+                    showThemePicker = true
+                } label: {
+                    Image(systemName: "paintpalette")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(colors.onSurface)
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(store.localized("cd_theme"))
+
+                Button {
+                    showWidgets = true
+                } label: {
+                    Image(systemName: "square.grid.2x2")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(colors.onSurface)
+                        .frame(width: 36, height: 36)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(store.localized("cd_widgets"))
+
                 Button {
                     showSettings = true
                 } label: {
@@ -88,12 +113,10 @@ struct MainTabView: View {
                                 TabIconView(tab: tab, isSelected: isSelected, tint: tint)
                                     .frame(width: 21, height: 21)
 
-                                if isSelected {
-                                    Text(store.localized(tab.labelKey))
-                                        .font(.system(size: 10, weight: .semibold))
-                                        .foregroundStyle(tint)
-                                        .lineLimit(1)
-                                }
+                                Text(store.localized(tab.labelKey))
+                                    .font(.system(size: 10, weight: isSelected ? .semibold : .regular))
+                                    .foregroundStyle(tint)
+                                    .lineLimit(1)
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .contentShape(Rectangle())
@@ -107,11 +130,39 @@ struct MainTabView: View {
             .background(colors.surface.ignoresSafeArea(edges: .bottom))
         }
         .background(colors.background.ignoresSafeArea())
-        .sheet(isPresented: $showSettings) {
-            SettingsView(store: store)
-                .preferredColorScheme(store.settings.themeMode.colorScheme)
+        .sheet(isPresented: $showThemePicker) {
+            ThemePickerSheet(store: store)
+                .preferredColorScheme(sheetScheme)
                 .environment(\.locale, store.activeLocale)
                 .environment(\.layoutDirection, store.settings.language.layoutDirection)
+                .presentationDetents([.medium])
+        }
+        .sheet(isPresented: $showWidgets) {
+            WidgetsGuideView(store: store)
+                .preferredColorScheme(sheetScheme)
+                .environment(\.locale, store.activeLocale)
+                .environment(\.layoutDirection, store.settings.language.layoutDirection)
+        }
+        .sheet(isPresented: $showSettings) {
+            SettingsView(store: store, onOpenWidgets: {
+                showSettings = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                    showWidgets = true
+                }
+            })
+            .preferredColorScheme(sheetScheme)
+            .environment(\.locale, store.activeLocale)
+            .environment(\.layoutDirection, store.settings.language.layoutDirection)
+        }
+        .onOpenURL { url in
+            switch url.host {
+            case "calendar":
+                selectedTab = .calendar
+            case "prayers":
+                selectedTab = .prayerTimes
+            default:
+                break
+            }
         }
     }
 }
@@ -165,6 +216,63 @@ private struct TabIconView: View {
             Image(systemName: isSelected ? "mappin.circle.fill" : "mappin.circle")
                 .font(.system(size: 18))
                 .foregroundStyle(tint)
+        }
+    }
+}
+
+private struct ThemePickerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let store: PrayerSettingsStore
+
+    var body: some View {
+        let colors = SalahColors.forTheme(store.settings.widgetTheme)
+
+        NavigationStack {
+            List {
+                ForEach(SalahWidgetTheme.allCases) { theme in
+                    let palette = SalahWidgetPalette.colors(for: theme)
+                    let isSelected = store.settings.widgetTheme == theme
+                    Button {
+                        store.settings.widgetTheme = theme
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 12) {
+                            HStack(spacing: 0) {
+                                Rectangle().fill(palette.swatchBg)
+                                Rectangle().fill(palette.accent)
+                            }
+                            .frame(width: 22, height: 22)
+                            .clipShape(Circle())
+                            .overlay(
+                                Circle().stroke(colors.outline.opacity(0.6), lineWidth: 1)
+                            )
+                            Text(store.localized(theme.localizationKey))
+                                .font(.body.weight(isSelected ? .semibold : .regular))
+                                .foregroundStyle(colors.onSurface)
+                            Spacer()
+                            if isSelected {
+                                Image(systemName: "checkmark")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(colors.primary)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .listRowBackground(colors.surface)
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(colors.background)
+            .navigationTitle(store.localized("theme_picker_title"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(store.localized("action_done")) {
+                        dismiss()
+                    }
+                }
+            }
         }
     }
 }

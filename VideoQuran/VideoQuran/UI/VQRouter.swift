@@ -87,13 +87,12 @@ enum VQRecitationRoute: Hashable {
 }
 
 enum VQSheet: Identifiable {
-    case settings(VQSettingsTab, readerTitle: Bool)
+    /// Reader & Reciter settings over the reader (Home Settings is a pushed page).
+    case readerSettings
     case translations
     case saved
     case saveTag([AyahNumber])
     case jump(AyahNumber?)
-    case aboutUs
-    case aboutSources
     case khatmah
     case journal
     case audioManager
@@ -105,13 +104,11 @@ enum VQSheet: Identifiable {
 
     var id: String {
         switch self {
-        case .settings(let tab, let reader): "settings-\(tab.rawValue)-\(reader)"
+        case .readerSettings: "readerSettings"
         case .translations: "translations"
         case .saved: "saved"
         case .saveTag(let verses): "save-\(verses.first?.description ?? "")-\(verses.count)"
         case .jump: "jump"
-        case .aboutUs: "aboutUs"
-        case .aboutSources: "aboutSources"
         case .khatmah: "khatmah"
         case .journal: "journal"
         case .audioManager: "audioManager"
@@ -152,6 +149,9 @@ final class VQRouter: ObservableObject {
     @Published var showPrayerTimes = false
     /// My Qur'an Journey, pushed on the Today tab (matching Android's full-screen page).
     @Published var showJournal = false
+    /// Home Settings and About Us, pushed on the Today tab (Android: full-screen pages).
+    @Published var showHomeSettings = false
+    @Published var showAbout = false
     /// The Recitations page or a routine's settings, pushed on the Today tab.
     @Published var recitationRoute: VQRecitationRoute?
     @Published var sheet: VQSheet?
@@ -170,6 +170,8 @@ final class VQRouter: ObservableObject {
         if tab != .quran { tab = .home }
         sheet = nil
         showPrayerTimes = false
+        showHomeSettings = false
+        showAbout = false
         showJournal = false
         if tab == .quran {
             if let current = quranPath.last, current.page == target.page, target.highlight == nil { return }
@@ -202,6 +204,31 @@ final class VQRouter: ObservableObject {
         recitationRoute = nil
         showJournal = false
         showPrayerTimes = true
+        showHomeSettings = false
+        showAbout = false
+    }
+
+    /// Home Settings as a pushed page on the Today tab (Android HomeSettingsScreen).
+    func openHomeSettings() {
+        openPage { $0.showHomeSettings = true }
+    }
+
+    /// About Us (with About Sources and Contact Us) as a pushed page on the Today tab.
+    func openAbout() {
+        openPage { $0.showAbout = true }
+    }
+
+    private func openPage(_ show: (VQRouter) -> Void) {
+        tab = .home
+        sheet = nil
+        videoMode = nil
+        homePath = []
+        recitationRoute = nil
+        showJournal = false
+        showPrayerTimes = false
+        showHomeSettings = false
+        showAbout = false
+        show(self)
     }
 
     /// My Qur'an Journey as a pushed page on the Today tab (matching Android's full-screen page).
@@ -211,6 +238,8 @@ final class VQRouter: ObservableObject {
         videoMode = nil
         homePath = []
         showPrayerTimes = false
+        showHomeSettings = false
+        showAbout = false
         recitationRoute = nil
         showJournal = true
     }
@@ -222,6 +251,8 @@ final class VQRouter: ObservableObject {
         videoMode = nil
         homePath = []
         showPrayerTimes = false
+        showHomeSettings = false
+        showAbout = false
         showJournal = false
         recitationRoute = route
     }
@@ -231,6 +262,8 @@ final class VQRouter: ObservableObject {
         sheet = nil
         videoMode = nil
         showPrayerTimes = false
+        showHomeSettings = false
+        showAbout = false
         showJournal = false
         forYouLaunch = entry
         tab = .forYou

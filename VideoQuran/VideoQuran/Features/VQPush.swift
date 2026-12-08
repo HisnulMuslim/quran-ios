@@ -106,8 +106,7 @@ enum VQPush {
             router.tab = .home
             router.openJournal()
         case "daily_verse", "reminder":
-            router.tab = .home
-            router.sheet = .settings(.general, readerTitle: false)
+            router.openHomeSettings()
         case "message", "eid", "announcement":
             let body = string(userInfo, "message") ?? string(userInfo, "body") ?? fallbackBody
             guard !body.isEmpty else { return }

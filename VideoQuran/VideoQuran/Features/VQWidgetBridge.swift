@@ -9,6 +9,7 @@
 //
 
 import Combine
+import QuranViewFeature
 import SwiftUI
 import UIKit
 import WidgetKit
@@ -19,6 +20,8 @@ final class VQWidgetBridge {
 
     private var cancellables: Set<AnyCancellable> = []
     private static let planTipKey = "vq.widget.planTipShown"
+    private var cachedDailyAyah: VQWidgetSnapshot.DailyAyah?
+    private var cachedDailyAyahKey: String?
 
     func start() {
         guard cancellables.isEmpty else { return }
@@ -29,7 +32,11 @@ final class VQWidgetBridge {
             // The Recitations widget's rows.
             VQProtection.shared.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
             VQRuqyah.shared.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
-            VQCustomRoutines.shared.objectWillChange.map { _ in () }.eraseToAnyPublisher()
+            VQCustomRoutines.shared.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
+            // Daily Ayah & Journey widgets.
+            VQQuranDays.shared.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
+            RecitationMilestoneTracker.shared.objectWillChange.map { _ in () }.eraseToAnyPublisher(),
+            VQDailyVerseFeed.shared.objectWillChange.map { _ in () }.eraseToAnyPublisher()
         )
         // objectWillChange fires before the change lands; settle first (page swipes come in bursts).
         .debounce(for: .seconds(1), scheduler: RunLoop.main)
@@ -49,6 +56,36 @@ final class VQWidgetBridge {
     func refresh() {
         if VQWidgetShared.save(makeSnapshot()) {
             WidgetCenter.shared.reloadAllTimelines()
+        }
+        refreshDailyAyahIfNeeded()
+    }
+
+    private func refreshDailyAyahIfNeeded() {
+        guard let entry = VQDailyVerseFeed.shared.todaysVerse else { return }
+        let translationId = VQSettings.shared.activeTranslationId
+        let key = "\(VQDayKey.key(Date()))_\(entry.sura)_\(entry.startAyah)_\(entry.endAyah)_\(translationId ?? -1)"
+        guard key != cachedDailyAyahKey else { return }
+        cachedDailyAyahKey = key
+        Task {
+            let verses = VQQuranRepository.shared.verses(sura: entry.sura, from: entry.startAyah, to: entry.endAyah)
+            guard !verses.isEmpty,
+                  let ayahs = try? await VQQuranRepository.shared.ayahs(verses, translationId: translationId),
+                  !ayahs.isEmpty else { return }
+            let arabic = ayahs.map(\.arabic).joined(separator: " ")
+            let translation = ayahs.compactMap(\.translation).joined(separator: " ")
+            let surahName = VQQuranRepository.shared.quran.suras.first { $0.suraNumber == entry.sura }?.localizedName() ?? "Surah \(entry.sura)"
+            self.cachedDailyAyah = VQWidgetSnapshot.DailyAyah(
+                sura: entry.sura,
+                startAyah: entry.startAyah,
+                endAyah: entry.endAyah,
+                surahName: surahName,
+                reference: entry.reference,
+                arabic: arabic,
+                translation: translation
+            )
+            if VQWidgetShared.save(self.makeSnapshot()) {
+                WidgetCenter.shared.reloadAllTimelines()
+            }
         }
     }
 
@@ -105,7 +142,36 @@ final class VQWidgetBridge {
                 summary: VQProtection.shared.selected.map { $0 == .kursi ? "Kursi" : "3 Quls" }.joined(separator: " & "),
                 totalMinutes: VQProtection.shared.totalMinutes
             ),
-            recitations: recitations
+            recitations: recitations,
+            dailyAyah: cachedDailyAyah ?? VQWidgetSnapshot.fallbackDailyAyah,
+            journey: makeJourney(now: now)
+        )
+    }
+
+    private func makeJourney(now: Date) -> VQWidgetSnapshot.Journey {
+        let days = VQQuranDays.shared
+        let journal = RecitationMilestoneTracker.shared
+        let week = days.week(now: now)
+        let fmt = DateFormatter()
+        fmt.dateFormat = "EEEEE"
+        let activeDay: VQKhatmahDay? = if let active = VQKhatmahStore.shared.activePlan, !active.isPaused {
+            VQKhatmahEngine.day(for: active, settings: VQKhatmahStore.shared.prayer, now: now)
+        } else {
+            nil
+        }
+        return VQWidgetSnapshot.Journey(
+            totalDays: days.totalDays,
+            todayMinutes: journal.todaySeconds / 60,
+            dailyGoalMinutes: journal.dailyGoalMinutes,
+            weekActive: week.map(\.counts),
+            weekLabels: week.map { fmt.string(from: $0.date) },
+            surahsCount: days.surahsEver.count,
+            milestoneLine: activeDay.flatMap { VQMilestones.line(for: $0) },
+            todayIndex: week.firstIndex(where: \.isToday),
+            totalMinutes: journal.journalTotalSeconds / 60,
+            khatmahCompletedPages: activeDay?.completedPages,
+            khatmahTotalPages: activeDay != nil ? VQKhatmahEngine.totalPages : nil,
+            khatmahJuz: activeDay?.currentJuz
         )
     }
 
@@ -170,6 +236,23 @@ final class VQWidgetBridge {
             }
         case "prayers":
             router.openPrayerTimes()
+        case "journey":
+            router.tab = .home
+            router.showJournal = true
+        case "daily-ayah":
+            let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+            let sura = items?.first { $0.name == "sura" }?.value.flatMap(Int.init)
+            let start = items?.first { $0.name == "start" }?.value.flatMap(Int.init)
+            let end = items?.first { $0.name == "end" }?.value.flatMap(Int.init)
+            if let sura, let start {
+                router.forYouLaunch = VQVerseEntry(
+                    sura: sura, startAyah: start, endAyah: end ?? start,
+                    tag: nil, backgroundId: nil, qariId: nil
+                )
+            } else if let todays = VQDailyVerseFeed.shared.todaysVerse {
+                router.forYouLaunch = todays
+            }
+            router.tab = .forYou
         default:
             break
         }
@@ -189,148 +272,270 @@ final class VQWidgetBridge {
 
 // MARK: - Guide
 
+/// The widgets page (the More menu, the plan toast, the "widgets" link). Same layout as SalahTimes'
+/// WidgetsGuideView: one card per widget with a live preview, then how to add one. iOS has no API
+/// for an app to place a widget, so the page shows previews and the steps.
 struct VQWidgetGuideSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.vq) private var vq
-    #if DEBUG
-    @State private var kind = ProcessInfo.processInfo.environment["VQ_WIDGET_LOCK"] == nil ? 0 : 1
-    #else
-    @State private var kind = 0
-    #endif
+    @State private var theme = VQWidgetTheme.saved
 
-    private var state: VQWidgetState {
-        VQWidgetState.make(VQWidgetBridge.shared.makeSnapshot(), at: previewDate)
-    }
+    private var mint: Color { vq.isDark ? hex(0x6FD3B8) : hex(0x0E7A5F) }
+    private var palette: VQWidgetPalette { VQWidgetPalette(theme: theme) }
 
     /// Now; in debug builds VQ_WIDGET_AT=HH:MM previews another time of today.
-    private var previewDate: Date {
+    private func previewDate(_ now: Date) -> Date {
         #if DEBUG
         if let at = ProcessInfo.processInfo.environment["VQ_WIDGET_AT"]?.split(separator: ":").compactMap({ Int($0) }), at.count == 2 {
-            return VQDayKey.date(on: Date(), minutes: at[0] * 60 + at[1])
+            return VQDayKey.date(on: now, minutes: at[0] * 60 + at[1])
         }
         #endif
-        return Date()
+        return now
     }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Picker("Where", selection: $kind) {
-                        Text("Home Screen").tag(0)
-                        Text("Lock Screen").tag(1)
-                    }
-                    .pickerStyle(.segmented)
+            TimelineView(.periodic(from: .now, by: 15)) { context in
+                let now = previewDate(context.date)
+                let snapshot = VQWidgetBridge.shared.makeSnapshot(now: now)
+                let today = VQWidgetState.make(snapshot, at: now)
+                let prayerTimes = VQPrayerTimesState.make(snapshot, at: now)
 
-                    if kind == 0 { homePreviews } else { lockPreviews }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        styleSwitcherCard
 
-                    VStack(alignment: .leading, spacing: 14) {
-                        ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                            HStack(alignment: .top, spacing: 12) {
-                                Text("\(index + 1)")
-                                    .font(.subheadline.weight(.bold))
-                                    .frame(width: 28, height: 28)
-                                    .background(VQWidgetPalette.mint.opacity(0.25), in: Circle())
-                                Text(step).font(.subheadline).foregroundStyle(vq.textPrimary)
-                                    .fixedSize(horizontal: false, vertical: true)
+                        widgetCard(
+                            title: "Prayer Times",
+                            description: "The day's prayer times with the Hijri date, the next one highlighted with a live countdown."
+                        ) {
+                            homeTile(height: 328, margins: false) {
+                                VQPrayerTimesWidgetView(state: prayerTimes, size: .large)
                             }
                         }
+
+                        widgetCard(
+                            title: "Today",
+                            description: "Next prayer with a countdown, and what to read now: your plan block, Morning & Evening, or Before Sleep."
+                        ) {
+                            homeTile(height: 158) {
+                                VQWidgetView(state: today, size: .medium, interactive: false)
+                            }
+                            HStack {
+                                Spacer()
+                                homeTile(width: 162, height: 162) {
+                                    VQWidgetView(state: today, size: .small, interactive: false)
+                                }
+                                Spacer()
+                            }
+                        }
+
+                        widgetCard(
+                            title: "Recitations",
+                            description: "Your routines, Before Sleep, Morning & Evening and Ruqyah: one tap to recite along."
+                        ) {
+                            homeTile(height: 158) {
+                                VQRecitationsWidgetView(recitations: snapshot.recitations ?? [], size: .medium, interactive: false)
+                            }
+                        }
+
+                        widgetCard(
+                            title: "Daily Ayah",
+                            description: "Today’s verse with Arabic, translation, and one tap to watch in For You."
+                        ) {
+                            homeTile(height: 158, margins: false) {
+                                VQDailyAyahWidgetView(ayah: snapshot.dailyAyah ?? VQWidgetSnapshot.fallbackDailyAyah, size: .medium)
+                            }
+                        }
+
+                        widgetCard(
+                            title: "My Qur’an Journey",
+                            description: "Your days with the Qur’an, 7-day activity dots, daily goal, and next milestone."
+                        ) {
+                            homeTile(height: 158, margins: false) {
+                                VQJourneyWidgetView(journey: snapshot.journey ?? VQWidgetSnapshot.fallbackJourney, size: .medium)
+                            }
+                        }
+
+                        widgetCard(
+                            title: "Next Prayer",
+                            description: "The next prayer time and countdown on your Lock Screen."
+                        ) {
+                            HStack(spacing: 16) {
+                                lockTile(width: 170) { VQWidgetView(state: today, size: .rectangular, interactive: false) }
+                                lockTile(width: 72) { VQWidgetView(state: today, size: .circular, interactive: false) }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 20)
+                            .background(
+                                LinearGradient(colors: [Color(white: 0.25), Color(white: 0.1)], startPoint: .top, endPoint: .bottom),
+                                in: RoundedRectangle(cornerRadius: 16)
+                            )
+                        }
+
+                        stepsCard(title: "How to add to your Home Screen", steps: homeSteps)
+                        stepsCard(title: "How to add to your Lock Screen", steps: lockSteps)
+
+                        Text("Nothing to set up: the widgets follow your city, reading plan, Before Sleep time and routines in the app.")
+                            .font(.footnote)
+                            .foregroundStyle(vq.textSecondary)
+                            .padding(.horizontal, 4)
                     }
                     .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(vq.card, in: RoundedRectangle(cornerRadius: 16))
-
-                    Label {
-                        Text("Nothing to set up: the widgets follow your city, reading plan, Before Sleep time and routines in the app.")
-                    } icon: {
-                        Image(systemName: "sparkles")
-                    }
-                    .font(.footnote)
-                    .foregroundStyle(vq.textSecondary)
                 }
-                .padding(20)
             }
             .background(vq.background)
-            .navigationTitle("Add a Widget")
+            .navigationTitle("Widgets")
             .navigationBarTitleDisplayMode(.inline)
+            .task { VQWidgetBridge.shared.refresh() }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
     }
 
-    private var steps: [LocalizedStringKey] {
-        kind == 0
-            ? [
-                "Go to your Home Screen and **touch and hold** an empty area until the apps jiggle.",
-                "Tap **Edit** at the top, then **Add Widget** (on older iPhones tap **+**).",
-                "Search **Video Quran**, swipe to **Today**, **Prayer Times** or **Recitations** in the size you like, and tap **Add Widget**.",
-            ]
-            : [
-                "Lock your iPhone, then **touch and hold** the Lock Screen and tap **Customize**.",
-                "Choose **Lock Screen**, then tap the area under the clock.",
-                "Pick **Video Quran** › **Next Prayer**, then tap **Done**.",
-            ]
+    /// Same as SalahTimes' style switcher: a swatch and name per theme; the choice applies to every
+    /// Video Quran widget at once.
+    private var styleSwitcherCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Widget Style")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(vq.textPrimary)
+                .padding(.horizontal, 16)
+            ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(VQWidgetTheme.allCases) { item in
+                        let itemPalette = VQWidgetPalette(theme: item)
+                        let isSelected = item == theme
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.2)) { theme = item }
+                            VQWidgetTheme.saved = item
+                            WidgetCenter.shared.reloadAllTimelines()
+                        } label: {
+                            HStack(spacing: 7) {
+                                HStack(spacing: 0) {
+                                    Rectangle().fill(itemPalette.top)
+                                    Rectangle().fill(itemPalette.mint)
+                                }
+                                .frame(width: 16, height: 16)
+                                .clipShape(Circle())
+                                .overlay(Circle().stroke(vq.textSecondary.opacity(0.5), lineWidth: 1))
+                                Text(item.title)
+                                    .font(.subheadline.weight(isSelected ? .semibold : .medium))
+                                    .foregroundStyle(isSelected ? mint : vq.textPrimary)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(isSelected ? mint.opacity(0.16) : vq.textSecondary.opacity(0.08), in: Capsule())
+                            .overlay(
+                                Capsule().stroke(isSelected ? mint : vq.textSecondary.opacity(0.25), lineWidth: isSelected ? 1.5 : 1)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                        .id(item)
+                    }
+                }
+                .padding(.horizontal, 16)
+            }
+            // The saved style may be past the screen edge: start with it in view.
+            .onAppear { proxy.scrollTo(theme, anchor: .center) }
+            }
+        }
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(vq.card, in: RoundedRectangle(cornerRadius: 18))
     }
 
-    private var homePreviews: some View {
-        VStack(spacing: 14) {
-            HStack(spacing: 14) {
-                preview(.small, width: 158, height: 158)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Small").font(.subheadline.weight(.semibold))
-                    Text("Next prayer and countdown, with your next reading underneath.")
-                        .font(.caption).foregroundStyle(vq.textSecondary)
+    private var homeSteps: [LocalizedStringKey] {
+        [
+            "Touch and hold an empty area on your Home Screen until the apps jiggle.",
+            "Tap **Edit** at the top (or **+** on older iPhones), then tap **Add Widget**.",
+            "Search **Video Quran**, choose **Prayer Times**, **Today** or **Recitations**, and tap **Add Widget**.",
+        ]
+    }
+
+    private var lockSteps: [LocalizedStringKey] {
+        [
+            "Lock your iPhone, then touch and hold the Lock Screen and tap **Customize**.",
+            "Choose **Lock Screen**, then tap the area under the clock.",
+            "Pick **Video Quran** › **Next Prayer**, then tap **Done**.",
+        ]
+    }
+
+    private func widgetCard<Preview: View>(
+        title: String,
+        description: String,
+        @ViewBuilder preview: () -> Preview
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(vq.textPrimary)
+                Text(description)
+                    .font(.caption)
+                    .foregroundStyle(vq.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            preview()
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(vq.card, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func stepsCard(title: String, steps: [LocalizedStringKey]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(vq.textPrimary)
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                HStack(alignment: .top, spacing: 12) {
+                    Text("\(index + 1)")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(mint)
+                        .frame(width: 24, height: 24)
+                        .background(mint.opacity(0.16), in: Circle())
+                    Text(step)
+                        .font(.subheadline)
+                        .foregroundStyle(vq.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            preview(.medium, width: 338, height: 158)
-            Text("Today: medium and large add your plan block, Before Sleep or Morning & Evening, with a Read or Recite button.")
-                .font(.caption).foregroundStyle(vq.textSecondary)
-            VQPrayerTimesWidgetView(state: VQPrayerTimesState.make(VQWidgetBridge.shared.makeSnapshot(), at: Date()), size: .medium)
-                .padding(16)
-                .frame(width: 338, height: 158)
-                .background(VQWidgetPalette.background)
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .environment(\.colorScheme, .dark)
-                .accessibilityElement(children: .combine)
-                .padding(.top, 6)
-            Text("Prayer Times: the day's times with the Hijri date, the next one highlighted.")
-                .font(.caption).foregroundStyle(vq.textSecondary)
-            VQRecitationsWidgetView(recitations: VQWidgetBridge.shared.makeSnapshot().recitations ?? [], size: .medium, interactive: false)
-                .padding(16)
-                .frame(width: 338, height: 158)
-                .background(VQWidgetPalette.background)
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                .environment(\.colorScheme, .dark)
-                .accessibilityElement(children: .combine)
-                .padding(.top, 6)
-            Text("Recitations: your routines, Before Sleep, Morning & Evening and Ruqyah, each one tap from reciting along.")
-                .font(.caption).foregroundStyle(vq.textSecondary)
         }
-        .frame(maxWidth: .infinity)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(vq.card, in: RoundedRectangle(cornerRadius: 16))
     }
 
-    private var lockPreviews: some View {
-        HStack(spacing: 16) {
-            preview(.rectangular, width: 170, height: 72, lock: true)
-            preview(.circular, width: 72, height: 72, lock: true)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
-        .background(
-            LinearGradient(colors: [Color(white: 0.25), Color(white: 0.1)], startPoint: .top, endPoint: .bottom),
-            in: RoundedRectangle(cornerRadius: 20)
-        )
-    }
-
-    private func preview(_ size: VQWidgetSize, width: CGFloat, height: CGFloat, lock: Bool = false) -> some View {
-        VQWidgetView(state: state, size: size, interactive: false)
-            .padding(lock ? 0 : 16)
+    /// A Home Screen widget picture: the widget's own background and corner radius. `margins` adds the
+    /// system content margins for widgets that keep them (Prayer Times draws edge to edge).
+    private func homeTile<Content: View>(
+        width: CGFloat? = nil, height: CGFloat, margins: Bool = true, @ViewBuilder content: () -> Content
+    ) -> some View {
+        content()
+            .padding(margins ? 16 : 0)
+            .frame(maxWidth: width ?? .infinity)
             .frame(width: width, height: height)
-            .background {
-                if !lock { VQWidgetPalette.background }
+            .background(palette.background)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay {
+                if let border = palette.border {
+                    RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(border, lineWidth: 1)
+                }
             }
-            .clipShape(RoundedRectangle(cornerRadius: lock ? 0 : 22, style: .continuous))
+            .foregroundStyle(palette.text)
+            .environment(\.vqWidgetPalette, palette)
+            .environment(\.colorScheme, palette.isLight ? .light : .dark)
+            .accessibilityElement(children: .combine)
+    }
+
+    private func lockTile<Content: View>(width: CGFloat, @ViewBuilder content: () -> Content) -> some View {
+        content()
+            .frame(width: width, height: 72)
             .foregroundStyle(.white)
             .environment(\.colorScheme, .dark)
             .accessibilityElement(children: .combine)

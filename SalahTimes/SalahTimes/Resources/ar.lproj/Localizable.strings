@@ -1,10 +1,10 @@
 "app_name" = "مواقيت الصلاة";
 
 /* Navigation Tabs */
-"tab_prayer_times" = "أوقات الصلاة";
+"tab_prayer_times" = "الصلاة";
 "tab_calendar" = "التقويم";
-"tab_qibla" = "اتجاه القبلة";
-"tab_location" = "الموقع المحدد";
+"tab_qibla" = "القبلة";
+"tab_location" = "الموقع";
 
 /* Prayer Names */
 "prayer_fajr" = "الفجر";
@@ -15,7 +15,7 @@
 "prayer_isha" = "العشاء";
 
 /* Prayer Times Screen */
-"next_prayer_at" = "%1$@ الساعة %2$@";
+"next_prayer_at" = "%1$@ · %2$@";
 "countdown_hours_minutes" = "%1$dس %2$02dد";
 "countdown_minutes_only" = "%1$dد";
 "countdown_now" = "الآن";
@@ -104,3 +104,35 @@
 "notif_prayer_body" = "دخل وقت صلاة %1$@ (%2$@)";
 "notif_iqama_title" = "إقامة صلاة %1$@";
 "notif_iqama_body" = "حان وقت إقامة صلاة %1$@ (%2$@)";
+
+/* Widgets */
+"cd_widgets" = "ودجات الشاشة الرئيسية";
+"widgets_screen_title" = "ودجات الشاشة الرئيسية";
+"widgets_settings_section" = "ودجات الشاشة الرئيسية";
+"widgets_settings_item" = "إضافة الودجات";
+"widgets_settings_desc" = "أضف ودجت أوقات الصلاة أو الصلاة القادمة أو التاريخ والوقت";
+"widget_prayer_name" = "أوقات الصلاة";
+"widget_prayer_desc" = "جدول أوقات الصلاة الكامل مع التاريخ الهجري والأشرطة المميزة والعد التنازلي.";
+"widget_upcoming_name" = "الصلاة القادمة";
+"widget_upcoming_desc" = "ودجت صغير يعرض الصلاة القادمة والعد التنازلي المباشر فقط.";
+"widget_datetime_name" = "التاريخ والوقت";
+"widget_datetime_desc" = "ساعة مباشرة كبيرة مع التاريخ الهجري والميلادي.";
+"widgets_how_to_add" = "كيفية الإضافة إلى الشاشة الرئيسية";
+"widgets_ios_step_1" = "اضغط مطولاً على مساحة فارغة في الشاشة الرئيسية حتى تهتز التطبيقات.";
+"widgets_ios_step_2" = "اضغط على تحرير في الأعلى (أو + في الأجهزة الأقدم)، ثم اختر إضافة ودجت.";
+"widgets_ios_step_3" = "ابحث عن مواقيت الصلاة، واختر أوقات الصلاة أو الصلاة القادمة أو التاريخ والوقت، ثم اضغط إضافة ودجت.";
+"widget_style_title" = "نمط الودجت";
+"widget_style_charcoal" = "فحمي نعناعي";
+"widget_style_charcoal_gold" = "فحمي ذهبي";
+"widget_style_frosted_glass" = "داكن نيلي";
+"widget_style_midnight_gold" = "أزرق ليلي";
+"widget_style_emerald" = "زمردي عميق";
+"widget_style_light" = "فاتح";
+"cd_theme" = "سمة التطبيق والودجت";
+"theme_picker_title" = "اختر السمة";
+"settings_hijri_maghrib_title" = "بداية اليوم الهجري عند المغرب";
+"settings_hijri_maghrib_desc" = "تقديم التاريخ الهجري عند غروب الشمس";
+"iqama_in_fmt" = "إقامة %1$@ بعد %2$@";
+"iqama_badge_fmt" = "إق %1$dد";
+"last_third_label" = "الثلث الأخير من الليل";
+"widget_tomorrow_fmt" = "غداً · %1$@";

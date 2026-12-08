@@ -3,7 +3,7 @@
 //  VideoQuran
 //
 //  Port of ReelsAppInfoActions: Rate / Share / Contact / More Apps actions and the
-//  About Us + About Sources dialogs.
+//  About Us page (with About Sources and Contact Us).
 //
 
 import SwiftUI
@@ -94,68 +94,73 @@ enum VQAppInfo {
     ]
 }
 
+/// About Us as one full page (Android AboutScreen): the app, Website & Privacy Policy,
+/// About Sources with the data-source credits, and Contact Us last.
 struct VQAboutView: View {
-    enum Kind: Hashable { case us, sources }
-    let kind: Kind
-
     @Environment(\.vq) private var vq
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         List {
-            switch kind {
-            case .us:
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
+            Section {
+                HStack(spacing: 12) {
+                    Image(systemName: "info.circle.fill")
+                        .font(.title2)
+                        .foregroundStyle(vq.accent)
+                        .frame(width: 42, height: 42)
+                        .background(vq.accent.opacity(0.14), in: Circle())
+                    VStack(alignment: .leading, spacing: 2) {
                         Text("Video Quran").font(.title3.weight(.bold))
                         Text("Version \(VQAppInfo.version)").font(.caption).foregroundStyle(vq.textSecondary)
-                        Text("Video Quran helps you read, listen with word-by-word highlighting, reflect on curated Quran reels, and create or share beautiful verse videos and cards — completely ad-free.")
-                            .font(.subheadline)
-                        Text("Published by Muslim Akhi · Hisnul Muslim Dua. Built upon open-source Quran foundations including Quran.com.")
-                            .font(.footnote).foregroundStyle(vq.textSecondary)
                     }
-                    .padding(.vertical, 4)
                 }
-                .listRowBackground(vq.card)
-                Section {
-                    Link(destination: VQAppInfo.websiteURL) { Label("Website", systemImage: "globe") }
-                    Link(destination: VQAppInfo.privacyPolicyURL) { Label("Privacy Policy", systemImage: "lock.shield") }
+                .padding(.vertical, 4)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Video Quran helps you read, listen with word-by-word highlighting, reflect on curated Quran reels, and create or share beautiful verse videos and cards — completely ad-free.")
+                        .font(.subheadline)
+                    Text("Published by Muslim Akhi · Hisnul Muslim Dua. Built upon open-source Quran foundations including Quran.com.")
+                        .font(.footnote).foregroundStyle(vq.textSecondary)
                 }
-                .listRowBackground(vq.card)
-            case .sources:
-                Section {
-                    ForEach(VQAppInfo.dataSourceCredits) { credit in
-                        Link(destination: URL(string: credit.url)!) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(credit.title).font(.subheadline.weight(.semibold)).foregroundStyle(vq.textPrimary)
-                                Text(credit.summary).font(.caption).foregroundStyle(vq.textSecondary)
-                            }
+                .padding(.vertical, 4)
+            }
+            .listRowBackground(vq.card)
+
+            Section {
+                Link(destination: VQAppInfo.websiteURL) { Label("Website", systemImage: "globe") }
+                Link(destination: VQAppInfo.privacyPolicyURL) { Label("Privacy Policy", systemImage: "lock.shield") }
+            }
+            .listRowBackground(vq.card)
+
+            Section {
+                ForEach(VQAppInfo.dataSourceCredits) { credit in
+                    Link(destination: URL(string: credit.url)!) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(credit.title).font(.subheadline.weight(.semibold)).foregroundStyle(vq.textPrimary)
+                            Text(credit.summary).font(.caption).foregroundStyle(vq.textSecondary)
                         }
                     }
-                } footer: {
-                    Text("This application relies on trusted Quran text, typography, audio recitations, and translation projects. May Allah reward everyone who contributed to making these resources accessible.")
                 }
-                .listRowBackground(vq.card)
+            } header: {
+                Text("About Sources")
+            } footer: {
+                Text("This application relies on trusted Quran text, typography, audio recitations, and translation projects. May Allah reward everyone who contributed to making these resources accessible.")
             }
+            .listRowBackground(vq.card)
+
+            Section {
+                Button { VQAppInfo.contactUs(openURL) } label: {
+                    Label {
+                        Text("Contact Us").foregroundStyle(vq.textPrimary)
+                        Text(VQAppInfo.contactEmail).font(.caption).foregroundStyle(vq.textSecondary)
+                    } icon: { Image(systemName: "envelope") }
+                }
+            }
+            .listRowBackground(vq.card)
         }
         .scrollContentBackground(.hidden)
         .background(vq.background)
-        .navigationTitle(kind == .us ? "About Us" : "About Sources")
+        .navigationTitle("About Us")
         .navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-/// About page presented on its own as a sheet.
-struct VQAboutSheet: View {
-    let kind: VQAboutView.Kind
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.vq) private var vq
-
-    var body: some View {
-        NavigationStack {
-            VQAboutView(kind: kind)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-        }
         .tint(vq.isDark ? hex(0x6FD3B8) : vq.accent)
-        .presentationDetents([.medium, .large])
     }
 }

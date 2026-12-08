@@ -17,6 +17,8 @@ enum VQWidgetShared {
     static let prayerKind = "VQNextPrayerWidget"
     static let prayerTimesKind = "VQPrayerTimesWidget"
     static let recitationsKind = "VQRecitationsWidget"
+    static let dailyAyahKind = "VQDailyAyahWidget"
+    static let journeyKind = "VQJourneyWidget"
     private static let snapshotKey = "vq.widget.snapshot"
 
     static var defaults: UserDefaults? { UserDefaults(suiteName: appGroup) }
@@ -44,6 +46,10 @@ enum VQWidgetLink {
     static let plan = URL(string: "videoquran://plan")!
     static let night = URL(string: "videoquran://night")!
     static let prayers = URL(string: "videoquran://prayers")!
+    static let journey = URL(string: "videoquran://journey")!
+    static func dailyAyah(sura: Int, startAyah: Int, endAyah: Int) -> URL {
+        URL(string: "videoquran://daily-ayah?sura=\(sura)&start=\(startAyah)&end=\(endAyah)")!
+    }
     static func read(page: Int) -> URL { URL(string: "videoquran://read?page=\(page)")! }
     static func protection(morning: Bool) -> URL { URL(string: "videoquran://protection?period=\(morning ? "morning" : "evening")")! }
     /// Plays a recitation routine: night, protection, ruqyah, or a My routines id.
@@ -185,6 +191,31 @@ struct VQWidgetSnapshot: Codable, Equatable {
         var surahName: String
     }
 
+    struct DailyAyah: Codable, Equatable {
+        var sura: Int
+        var startAyah: Int
+        var endAyah: Int
+        var surahName: String
+        var reference: String
+        var arabic: String
+        var translation: String
+    }
+
+    struct Journey: Codable, Equatable {
+        var totalDays: Int
+        var todayMinutes: Int
+        var dailyGoalMinutes: Int
+        var weekActive: [Bool]
+        var weekLabels: [String]
+        var surahsCount: Int
+        var milestoneLine: String?
+        var todayIndex: Int? = nil
+        var totalMinutes: Int? = nil
+        var khatmahCompletedPages: Int? = nil
+        var khatmahTotalPages: Int? = nil
+        var khatmahJuz: Int? = nil
+    }
+
     var prayer: Prayer
     var plan: Plan?
     var night: Night
@@ -195,6 +226,30 @@ struct VQWidgetSnapshot: Codable, Equatable {
     var protection: Protection? = nil
     /// Recitations widget rows (nil in snapshots written before it existed).
     var recitations: [Recitation]? = nil
+    /// Today's Daily Ayah (nil in snapshots written before it existed).
+    var dailyAyah: DailyAyah? = nil
+    /// My Qur'an Journey summary (nil in snapshots written before it existed).
+    var journey: Journey? = nil
+
+    static let fallbackDailyAyah = DailyAyah(
+        sura: 94,
+        startAyah: 5,
+        endAyah: 6,
+        surahName: "Ash-Sharh",
+        reference: "94:5–6",
+        arabic: "فَإِنَّ مَعَ ٱلْعُسْرِ يُسْرًا ۝ إِنَّ مَعَ ٱلْعُسْرِ يُسْرًا",
+        translation: "For indeed, with hardship will be ease."
+    )
+
+    static let fallbackJourney = Journey(
+        totalDays: 0,
+        todayMinutes: 0,
+        dailyGoalMinutes: 15,
+        weekActive: [false, false, false, false, false, false, false],
+        weekLabels: ["M", "T", "W", "T", "F", "S", "S"],
+        surahsCount: 0,
+        milestoneLine: nil
+    )
 
     /// Before the app has written them: the three presets with their default sizes.
     static let fallbackRecitations: [Recitation] = [

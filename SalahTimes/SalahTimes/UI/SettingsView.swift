@@ -9,11 +9,12 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     let store: PrayerSettingsStore
+    var onOpenWidgets: (() -> Void)? = nil
 
     @State private var showIqamaSheet = false
 
     var body: some View {
-        let colors = SalahColors.forScheme(colorScheme)
+        let colors = SalahColors.forTheme(store.settings.widgetTheme)
         let settings = store.settings
         let locale = store.activeLocale
         let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
@@ -82,6 +83,18 @@ struct SettingsView: View {
                             .tag(offset)
                         }
                     }
+
+                    Toggle(isOn: Binding(
+                        get: { settings.hijriStartsAtMaghrib },
+                        set: { store.settings.hijriStartsAtMaghrib = $0 }
+                    )) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(store.localized("settings_hijri_maghrib_title"))
+                            Text(store.localized("settings_hijri_maghrib_desc"))
+                                .font(.caption)
+                                .foregroundStyle(colors.onSurfaceVariant)
+                        }
+                    }
                 }
 
                 // Notifications
@@ -139,18 +152,19 @@ struct SettingsView: View {
                     )
                 }
 
-                // Appearance
-                Section(header: Text(store.localized("settings_section_appearance"))) {
-                    Picker(
-                        store.localized("settings_theme_title"),
-                        selection: Binding(
-                            get: { settings.themeMode },
-                            set: { store.settings.themeMode = $0 }
-                        )
-                    ) {
-                        Text(store.localized("theme_dark")).tag(AppThemeMode.dark)
-                        Text(store.localized("theme_light")).tag(AppThemeMode.light)
-                        Text(store.localized("theme_system")).tag(AppThemeMode.system)
+                // Home Screen Widgets
+                if let onOpenWidgets {
+                    Section(header: Text(store.localized("widgets_settings_section"))) {
+                        Button(action: onOpenWidgets) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(store.localized("widgets_settings_item"))
+                                    .foregroundStyle(colors.onSurface)
+                                Text(store.localized("widgets_settings_desc"))
+                                    .font(.caption)
+                                    .foregroundStyle(colors.onSurfaceVariant)
+                            }
+                            .padding(.vertical, 2)
+                        }
                     }
                 }
 
@@ -226,7 +240,6 @@ private struct IqamaSettingsSheet: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
-                        .disabled(!store.settings.iqamaEnabled)
                     }
                 }
             }

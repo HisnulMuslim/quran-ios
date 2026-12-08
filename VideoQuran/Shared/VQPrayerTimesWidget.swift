@@ -4,8 +4,8 @@
 //
 //  "Prayer Times" widget: Fajr, Sunrise and the five prayers for the day with the Hijri date. The
 //  next one is highlighted with a live countdown (system-drawn, the app never runs to count); a
-//  prayer that began in the last 30 minutes reads "Now"; 30 minutes after Isha it switches to
-//  tomorrow. Also used by the in-app guide's live preview.
+//  prayer that began in the last 30 minutes reads "Now". The list stays on today until midnight
+//  (a reading plan's Isha block is open until then); after Isha the next is tomorrow's Fajr. Also used by the in-app guide's live preview.
 //  Android: ReelsPrayerTimesWidget (same rules).
 //
 
@@ -68,9 +68,8 @@ struct VQPrayerTimesState {
 
     let date: Date
     let cityName: String
-    /// The day shown: today, or tomorrow once Isha is half an hour old.
+    /// The day shown: always today. It changes at midnight, not after Isha.
     let day: Date
-    let isTomorrow: Bool
     let hijri: VQHijri.Day
     let rows: [Row]
     let next: Row
@@ -88,8 +87,7 @@ struct VQPrayerTimesState {
         let today = times(snapshot, on: date, calendar: calendar)
         let tomorrowDay = VQDayKey.adding(days: 1, to: date, calendar: calendar)
         let tomorrow = times(snapshot, on: tomorrowDay, calendar: calendar)
-        let isTomorrow = date >= today[5].1.addingTimeInterval(nowWindow)
-        let shown = isTomorrow ? tomorrow : today
+        let shown = today
         let next = (today + tomorrow).first { $0.1 > date } ?? tomorrow[0]
         let current = shown.last { $0.0 != .sunrise && $0.1 <= date && date < $0.1.addingTimeInterval(nowWindow) }
         let rows = shown.map { kind, at -> Row in
@@ -100,9 +98,9 @@ struct VQPrayerTimesState {
             else { status = .past }
             return Row(kind: kind, date: at, status: status)
         }
-        let day = isTomorrow ? tomorrowDay : date
+        let day = date
         return VQPrayerTimesState(
-            date: date, cityName: snapshot.prayer.cityName, day: day, isTomorrow: isTomorrow,
+            date: date, cityName: snapshot.prayer.cityName, day: day,
             hijri: VQHijri.day(for: day, offset: snapshot.hijriOffset ?? 0, calendar: calendar),
             rows: rows, next: Row(kind: next.0, date: next.1, status: .next)
         )
@@ -126,6 +124,7 @@ struct VQPrayerTimesState {
 // MARK: - Views
 
 struct VQPrayerTimesWidgetView: View {
+    @Environment(\.vqWidgetPalette) private var palette
     let state: VQPrayerTimesState
     let size: VQWidgetSize
 
@@ -141,27 +140,28 @@ struct VQPrayerTimesWidgetView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(state.hijri.short)
                 .font(.caption.weight(.bold))
-                .foregroundStyle(VQWidgetPalette.gold)
+                .foregroundStyle(palette.gold)
                 .lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 4)
             Text(state.next.kind.title).font(.title2.weight(.bold))
-            Text(state.next.date, style: .time).font(.subheadline).foregroundStyle(VQWidgetPalette.secondary)
+            Text(state.next.date, style: .time).font(.subheadline).foregroundStyle(palette.secondary)
             countdown.font(.title3.weight(.semibold))
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(palette.text)
+        .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
     private var medium: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
-                Text(state.hijri.label).font(.caption.weight(.bold)).foregroundStyle(VQWidgetPalette.gold).lineLimit(1)
+                Text(state.hijri.label).font(.caption.weight(.bold)).foregroundStyle(palette.gold).lineLimit(1)
                 Spacer(minLength: 6)
                 gregorian(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
             }
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(state.next.kind.title).font(.title3.weight(.bold))
-                Text(state.next.date, style: .time).font(.subheadline).foregroundStyle(VQWidgetPalette.secondary)
+                Text(state.next.date, style: .time).font(.subheadline).foregroundStyle(palette.secondary)
                 Spacer(minLength: 4)
                 countdown.font(.title3.weight(.semibold)).frame(maxWidth: 110, alignment: .trailing)
             }
@@ -176,29 +176,46 @@ struct VQPrayerTimesWidgetView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
                     .background(background(row.status), in: RoundedRectangle(cornerRadius: 9))
+                    .overlay {
+                        // "Now" is outlined, not filled, so only "Next" reads as the highlight.
+                        if row.status == .now {
+                            RoundedRectangle(cornerRadius: 9).strokeBorder(palette.gold.opacity(0.6), lineWidth: 1)
+                        }
+                    }
                     .foregroundStyle(color(row.status))
                 }
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(palette.text)
+        .padding(12)
     }
 
     private var large: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(state.hijri.label).font(.headline).foregroundStyle(VQWidgetPalette.gold).lineLimit(1).minimumScaleFactor(0.8)
-                Spacer(minLength: 6)
-                Text(state.cityName.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(VQWidgetPalette.secondary).lineLimit(1)
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(state.hijri.label).font(.headline).foregroundStyle(palette.gold).lineLimit(1).minimumScaleFactor(0.8)
+                    Spacer(minLength: 6)
+                    Text(state.cityName.uppercased()).font(.caption2.weight(.semibold)).foregroundStyle(palette.secondary).lineLimit(1)
+                }
+                gregorian(.dateTime.weekday(.wide).day().month(.wide))
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(state.next.kind.title).font(.title2.weight(.bold))
+                    Text(state.next.date, style: .time).font(.subheadline).foregroundStyle(palette.secondary)
+                    Spacer(minLength: 4)
+                    countdown.font(.title2.weight(.semibold)).frame(maxWidth: 130, alignment: .trailing)
+                }
+                .padding(.top, 2)
             }
-            gregorian(.dateTime.weekday(.wide).day().month(.wide))
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(state.next.kind.title).font(.title2.weight(.bold))
-                Text(state.next.date, style: .time).font(.subheadline).foregroundStyle(VQWidgetPalette.secondary)
-                Spacer(minLength: 4)
-                countdown.font(.title2.weight(.semibold)).frame(maxWidth: 130, alignment: .trailing)
-            }
-            .padding(.vertical, 2)
-            ForEach(state.rows) { row in
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 10)
+
+            Rectangle()
+                .fill(palette.divider)
+                .frame(height: 0.5)
+
+            ForEach(Array(state.rows.enumerated()), id: \.element.id) { index, row in
                 HStack {
                     Text(row.kind.title).font(.subheadline.weight(.semibold))
                     Spacer()
@@ -207,26 +224,32 @@ struct VQPrayerTimesWidgetView: View {
                     }
                     Text(row.date, style: .time).font(.subheadline).monospacedDigit()
                 }
-                .padding(.horizontal, 12)
-                .frame(maxHeight: .infinity)
-                .background(background(row.status), in: RoundedRectangle(cornerRadius: 9))
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(bandBackground(row.status, index: index))
+                .overlay(alignment: .leading) {
+                    // "Now" gets a gold bar on the leading edge, not a fill, so only "Next" reads as the highlight.
+                    if row.status == .now {
+                        Rectangle().fill(palette.gold).frame(width: 3)
+                    }
+                }
                 .foregroundStyle(color(row.status))
+
+                if index < state.rows.count - 1 {
+                    Rectangle()
+                        .fill(palette.divider)
+                        .frame(height: 0.5)
+                }
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(palette.text)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func gregorian(_ format: Date.FormatStyle) -> some View {
-        Group {
-            if state.isTomorrow {
-                Text("Tomorrow · \(state.day.formatted(format))")
-            } else {
-                Text(state.day, format: format)
-            }
-        }
+        Text(state.day, format: format)
         .font(.caption)
-        .foregroundStyle(VQWidgetPalette.secondary)
+        .foregroundStyle(palette.secondary)
         .lineLimit(1)
     }
 
@@ -234,7 +257,7 @@ struct VQPrayerTimesWidgetView: View {
         Text(timerInterval: state.date ... max(state.next.date, state.date), countsDown: true)
             .monospacedDigit()
             .multilineTextAlignment(.trailing)
-            .foregroundStyle(VQWidgetPalette.mint)
+            .foregroundStyle(palette.mint)
     }
 
     private func tag(_ status: VQPrayerTimesState.Status) -> String? {
@@ -247,18 +270,24 @@ struct VQPrayerTimesWidgetView: View {
 
     private func color(_ status: VQPrayerTimesState.Status) -> Color {
         switch status {
-        case .next: VQWidgetPalette.mint
-        case .now: VQWidgetPalette.gold
-        case .past: .white.opacity(0.5)
-        case .upcoming: .white.opacity(0.9)
+        case .next: palette.mint
+        case .now: palette.gold
+        case .past: palette.past
+        case .upcoming: palette.upcoming
         }
     }
 
     private func background(_ status: VQPrayerTimesState.Status) -> Color {
         switch status {
-        case .next: VQWidgetPalette.mint.opacity(0.22)
-        case .now: VQWidgetPalette.gold.opacity(0.2)
-        default: VQWidgetPalette.card
+        case .next: palette.mint.opacity(0.22)
+        default: palette.card
+        }
+    }
+
+    private func bandBackground(_ status: VQPrayerTimesState.Status, index: Int) -> Color {
+        switch status {
+        case .next: palette.mint.opacity(0.24)
+        default: index.isMultiple(of: 2) ? palette.rowEven : .clear
         }
     }
 }

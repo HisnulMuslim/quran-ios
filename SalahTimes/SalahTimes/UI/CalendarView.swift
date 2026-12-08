@@ -44,7 +44,7 @@ struct CalendarView: View {
     }
 
     var body: some View {
-        let colors = SalahColors.forScheme(colorScheme)
+        let colors = SalahColors.forTheme(store.settings.widgetTheme)
         let settings = store.settings
         let locale = store.activeLocale
         let tz = settings.timeZone
@@ -93,61 +93,160 @@ struct CalendarView: View {
             store.localized("weekday_sat")
         ]
 
-        ScrollView {
-            VStack(spacing: 12) {
-                // Month Navigation Header
-                HStack {
-                    Button(action: previousMonth) {
-                        Image(systemName: "chevron.left")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(colors.onBackground)
-                            .frame(width: 40, height: 40)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(store.localized("cd_previous_month"))
+        let weeks: [[CalendarDayCell]] = stride(from: 0, to: cells.count, by: 7).map {
+            Array(cells[$0 ..< min($0 + 7, cells.count)])
+        }
+        let weekCount = max(1, weeks.count)
 
-                    Spacer()
+        GeometryReader { proxy in
+            let minRowHeight: CGFloat = 40
+            let minFitHeight: CGFloat = 74 + 195 + minRowHeight * CGFloat(weekCount)
+            let fitsViewport = proxy.size.height >= minFitHeight
+            let extraHeight = max(0, proxy.size.height - minFitHeight)
 
-                    VStack(spacing: 2) {
-                        Text("\(HijriCalendarHelper.gregorianMonthName(displayedMonth1, locale: locale)) \(String(displayedYear))")
-                            .font(.headline.weight(.semibold))
-                            .foregroundStyle(colors.onBackground)
-                        Text(HijriCalendarHelper.formatHijriMonthSpan(
-                            year: displayedYear,
-                            month1Based: displayedMonth1,
-                            offsetDays: settings.hijriOffsetDays,
+            let outerVPadding = min(max(6 + extraHeight * 0.02, 6), 12)
+            let headerToWeekdayGap = min(max(4 + extraHeight * 0.02, 4), 10)
+            let weekdayToGridGap = min(max(4 + extraHeight * 0.015, 4), 8)
+            let gridToCardGap = min(max(10 + extraHeight * 0.03, 10), 18)
+            let cardPadding = min(max(12 + extraHeight * 0.02, 12), 18)
+            let tileVPadding = min(max(9 + extraHeight * 0.03, 9), 16)
+            let tileSpacing = min(max(7 + extraHeight * 0.015, 7), 10)
+
+            let headerView = monthHeader(colors: colors, locale: locale, hijriOffsetDays: settings.hijriOffsetDays)
+            let weekdayView = weekdayHeaderRow(weekdays: weekdays, colors: colors)
+            let cardView = selectedDayCard(
+                selectedDate: selectedDate,
+                selectedSchedule: selectedSchedule,
+                tz: tz,
+                hijriOffsetDays: settings.hijriOffsetDays,
+                locale: locale,
+                colors: colors,
+                cardPadding: cardPadding,
+                tileVPadding: tileVPadding,
+                tileSpacing: tileSpacing
+            )
+
+            if fitsViewport {
+                VStack(spacing: 0) {
+                    headerView
+                    Spacer().frame(height: headerToWeekdayGap)
+                    weekdayView
+                    Spacer().frame(height: weekdayToGridGap)
+
+                    GeometryReader { gridProxy in
+                        calendarGrid(
+                            weeks: weeks,
+                            gridSize: gridProxy.size,
+                            colors: colors,
                             locale: locale
-                        ))
-                        .font(.caption)
-                        .foregroundStyle(colors.onSurfaceVariant)
+                        )
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                    Spacer()
-
-                    Button(action: nextMonth) {
-                        Image(systemName: "chevron.right")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(colors.onBackground)
-                            .frame(width: 40, height: 40)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(store.localized("cd_next_month"))
+                    Spacer().frame(height: gridToCardGap)
+                    cardView
                 }
-                .padding(.horizontal, 4)
+                .padding(.horizontal, 12)
+                .padding(.vertical, outerVPadding)
+                .frame(width: proxy.size.width, height: proxy.size.height)
+            } else {
+                let fallbackGridHeight = minRowHeight * CGFloat(weekCount)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        headerView
+                        Spacer().frame(height: headerToWeekdayGap)
+                        weekdayView
+                        Spacer().frame(height: weekdayToGridGap)
 
-                // Weekday Headers
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
-                    ForEach(Array(weekdays.enumerated()), id: \.offset) { _, name in
-                        Text(name)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(colors.onSurfaceVariant)
-                            .frame(maxWidth: .infinity)
+                        calendarGrid(
+                            weeks: weeks,
+                            gridSize: CGSize(width: max(200, proxy.size.width - 24), height: fallbackGridHeight),
+                            colors: colors,
+                            locale: locale
+                        )
+                        .frame(height: fallbackGridHeight)
+
+                        Spacer().frame(height: gridToCardGap)
+                        cardView
                     }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, outerVPadding)
                 }
+            }
+        }
+        .background(colors.background)
+    }
 
-                // 7-Column Calendar Grid
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 4) {
-                    ForEach(cells) { cell in
+    @ViewBuilder
+    private func monthHeader(colors: SalahColors, locale: Locale, hijriOffsetDays: Int) -> some View {
+        HStack {
+            Button(action: previousMonth) {
+                Image(systemName: "chevron.left")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(colors.onBackground)
+                    .frame(width: 40, height: 40)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(store.localized("cd_previous_month"))
+
+            Spacer()
+
+            VStack(spacing: 2) {
+                Text("\(HijriCalendarHelper.gregorianMonthName(displayedMonth1, locale: locale)) \(String(displayedYear))")
+                    .font(.headline.weight(.semibold))
+                    .foregroundStyle(colors.onBackground)
+                Text(HijriCalendarHelper.formatHijriMonthSpan(
+                    year: displayedYear,
+                    month1Based: displayedMonth1,
+                    offsetDays: hijriOffsetDays,
+                    locale: locale
+                ))
+                .font(.caption)
+                .foregroundStyle(colors.onSurfaceVariant)
+            }
+
+            Spacer()
+
+            Button(action: nextMonth) {
+                Image(systemName: "chevron.right")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(colors.onBackground)
+                    .frame(width: 40, height: 40)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(store.localized("cd_next_month"))
+        }
+        .padding(.horizontal, 4)
+    }
+
+    @ViewBuilder
+    private func weekdayHeaderRow(weekdays: [String], colors: SalahColors) -> some View {
+        HStack(spacing: 0) {
+            ForEach(Array(weekdays.enumerated()), id: \.offset) { _, name in
+                Text(name)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(colors.onSurfaceVariant)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func calendarGrid(
+        weeks: [[CalendarDayCell]],
+        gridSize: CGSize,
+        colors: SalahColors,
+        locale: Locale
+    ) -> some View {
+        let weekCount = max(1, weeks.count)
+        let rowHeight = gridSize.height / CGFloat(weekCount)
+        let colWidth = gridSize.width / 7
+        let circleSize = max(36, min(rowHeight - 4, colWidth - 4, 52))
+
+        VStack(spacing: 0) {
+            ForEach(Array(weeks.enumerated()), id: \.offset) { _, week in
+                HStack(spacing: 0) {
+                    ForEach(week) { cell in
                         if let day = cell.dayOfMonth {
                             let isSelected = selectedYear == displayedYear
                                 && selectedMonth1 == displayedMonth1
@@ -181,67 +280,81 @@ struct CalendarView: View {
                                         .lineLimit(1)
                                         .minimumScaleFactor(0.75)
                                 }
-                                .frame(maxWidth: .infinity)
-                                .aspectRatio(0.95, contentMode: .fit)
-                                .padding(.horizontal, 2)
+                                .frame(width: circleSize, height: circleSize)
                                 .background(bgColor, in: Circle())
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
                             .buttonStyle(.plain)
                         } else {
                             Color.clear
-                                .aspectRatio(0.95, contentMode: .fit)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }
                     }
                 }
-
-                // Selected Day Prayer Times Card
-                VStack(alignment: .leading, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(HijriCalendarHelper.formatGregorianFull(selectedDate, timeZone: tz, locale: locale))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(colors.onSurface)
-                        Text(HijriCalendarHelper.formatHijriFull(
-                            selectedDate,
-                            timeZone: tz,
-                            offsetDays: settings.hijriOffsetDays,
-                            locale: locale
-                        ))
-                        .font(.caption)
-                        .foregroundStyle(colors.onSurfaceVariant)
-                    }
-
-                    Divider().overlay(colors.outlineVariant.opacity(0.6))
-
-                    // 2x3 grid of distinct tiles
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 2), spacing: 8) {
-                        ForEach(PrayerSlot.allCases) { slot in
-                            HStack {
-                                Text(store.localized(slot.localizationKey))
-                                    .font(.caption)
-                                    .foregroundStyle(colors.onSurfaceVariant)
-                                Spacer()
-                                Text(PrayerTimeCalculator.formatMinutes(
-                                    selectedSchedule.minutes(for: slot),
-                                    is24Hour: is24Hour
-                                ))
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(colors.onSurface)
-                                .monospacedDigit()
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
-                            .background(colors.surfaceVariant.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
-                        }
-                    }
-                }
-                .padding(16)
-                .background(colors.surface, in: RoundedRectangle(cornerRadius: 16))
-                .padding(.horizontal, 4)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
         }
-        .background(colors.background)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder
+    private func selectedDayCard(
+        selectedDate: Date,
+        selectedSchedule: DailyPrayerSchedule,
+        tz: TimeZone,
+        hijriOffsetDays: Int,
+        locale: Locale,
+        colors: SalahColors,
+        cardPadding: CGFloat,
+        tileVPadding: CGFloat,
+        tileSpacing: CGFloat
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(HijriCalendarHelper.formatGregorianFull(selectedDate, timeZone: tz, locale: locale))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(colors.onSurface)
+                Text(HijriCalendarHelper.formatHijriFull(
+                    selectedDate,
+                    timeZone: tz,
+                    offsetDays: hijriOffsetDays,
+                    locale: locale
+                ))
+                .font(.caption)
+                .foregroundStyle(colors.onSurfaceVariant)
+            }
+
+            Divider().overlay(colors.outlineVariant.opacity(0.6))
+
+            // 2x3 grid of distinct tiles
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: tileSpacing), count: 2), spacing: tileSpacing) {
+                ForEach(PrayerSlot.allCases) { slot in
+                    HStack(spacing: 6) {
+                        Text(store.localized(slot.localizationKey))
+                            .font(.caption)
+                            .foregroundStyle(colors.onSurfaceVariant)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                        Spacer(minLength: 4)
+                        Text(PrayerTimeCalculator.formatMinutes(
+                            selectedSchedule.minutes(for: slot),
+                            is24Hour: is24Hour
+                        ))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(colors.onSurface)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, tileVPadding)
+                    .background(colors.surfaceVariant.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
+                }
+            }
+        }
+        .padding(cardPadding)
+        .background(colors.surface, in: RoundedRectangle(cornerRadius: 16))
+        .padding(.horizontal, 4)
     }
 
     private func previousMonth() {

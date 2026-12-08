@@ -69,7 +69,9 @@ struct VQPrayerTimesPage: View {
 
     private func content(now: Date) -> some View {
         let state = VQPrayerTimesState.make(VQWidgetBridge.shared.makeSnapshot(now: now), at: now)
-        let day = state.isTomorrow || !khatmah.isActive ? nil : khatmah.today(now: now)
+        // The page always shows today until midnight, so today's plan (including the Isha block,
+        // open after the Isha adhan) stays under its prayers.
+        let day = khatmah.isActive ? khatmah.today(now: now) : nil
         let blocks = day?.blocks ?? []
         // The green book icon and active highlight sit strictly on the current unread block,
         // never inside the next prayer's card.
@@ -80,23 +82,19 @@ struct VQPrayerTimesPage: View {
         let nightDone = nightKey.map { night.isDone(nightKey: $0) } ?? false
         let eveningKey = VQKhatmahEngine.dateKey(state.day)
         let eveningDone = night.isDone(nightKey: eveningKey)
+        // Tonight's Before Sleep is open (after Isha, before midnight).
+        let tonightOpen = nightKey != nil && nightKey == eveningKey
         // After midnight last night's Before Sleep can still be recited (until Fajr), above today's list.
-        let lastNightOpen = !state.isTomorrow && nightKey != nil && nightKey != eveningKey && !nightDone
+        let lastNightOpen = nightKey != nil && nightKey != eveningKey && !nightDone
         let showPlan = settings.showReadingPlanInPrayerTimes
         return List {
             Section {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(state.hijri.label).font(.headline).foregroundStyle(gold)
-                    Group {
-                        if state.isTomorrow {
-                            Text("Tomorrow · \(state.day.formatted(.dateTime.weekday(.wide).day().month(.wide))) · \(state.cityName)")
-                        } else {
-                            Text("\(state.day.formatted(.dateTime.weekday(.wide).day().month(.wide))) · \(state.cityName)")
-                        }
-                    }
+                    Text("\(state.day.formatted(.dateTime.weekday(.wide).day().month(.wide))) · \(state.cityName)")
                     .font(.subheadline).foregroundStyle(vq.textSecondary)
                     HStack(spacing: 4) {
-                        Text("\(state.next.kind.title) in")
+                        Text("\(state.next.kind.title) ·")
                         Text(timerInterval: now ... max(state.next.date, now), countsDown: true).monospacedDigit()
                     }
                     .font(.subheadline.weight(.semibold)).foregroundStyle(mint)
@@ -127,14 +125,14 @@ struct VQPrayerTimesPage: View {
                             allBlocks: blocks
                         )
                     }
-                    if !khatmah.isActive, !state.isTomorrow {
+                    if !khatmah.isActive {
                         readingLine(icon: "book", text: "Start a reading plan after each Salah", completed: false, tint: mint, indent: false) {
                             openSheet(.khatmah)
                         }
                     }
                     // Before Sleep shown once at the bottom (no top/bottom duplicate).
                     if night.isEnabled {
-                        let showTonight = state.isTomorrow || lastNightOpen
+                        let showTonight = tonightOpen || lastNightOpen
                         let isDone = showTonight ? nightDone : eveningDone
                         let opens = VQPrayerTimes.format12h(night.window(on: now).opensAt)
                         let label = isDone

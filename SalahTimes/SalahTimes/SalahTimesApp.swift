@@ -14,7 +14,7 @@ struct SalahTimesApp: App {
     var body: some Scene {
         WindowGroup {
             MainTabView(store: store, locationService: locationService)
-                .preferredColorScheme(store.settings.themeMode.colorScheme)
+                .preferredColorScheme(store.settings.widgetTheme == .light ? .light : .dark)
                 .environment(\.locale, store.activeLocale)
                 .environment(\.layoutDirection, store.settings.language.layoutDirection)
                 .onChange(of: scenePhase) { _, phase in

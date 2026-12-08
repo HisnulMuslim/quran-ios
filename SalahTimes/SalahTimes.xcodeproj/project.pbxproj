@@ -25,6 +25,15 @@
 		B10000000000000000000010 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000020 /* Localizable.strings */; };
 		B10000000000000000000011 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000021 /* InfoPlist.strings */; };
 		B10000000000000000000012 /* SalahTimesCoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000014 /* SalahTimesCoreTests.swift */; };
+		B20000000000000000000001 /* SalahWidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000001 /* SalahWidgetShared.swift */; };
+		B20000000000000000000002 /* SalahWidgetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000002 /* SalahWidgetViews.swift */; };
+		B20000000000000000000003 /* WidgetsGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000003 /* WidgetsGuideView.swift */; };
+		B20000000000000000000004 /* SalahTimesWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000004 /* SalahTimesWidgets.swift */; };
+		B20000000000000000000005 /* PrayerTimeCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* PrayerTimeCalculator.swift */; };
+		B20000000000000000000006 /* HijriCalendarHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000003 /* HijriCalendarHelper.swift */; };
+		B20000000000000000000007 /* SalahWidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000001 /* SalahWidgetShared.swift */; };
+		B20000000000000000000008 /* SalahWidgetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = F20000000000000000000002 /* SalahWidgetViews.swift */; };
+		B20000000000000000000009 /* SalahTimesWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F20000000000000000000005 /* SalahTimesWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -35,7 +44,28 @@
 			remoteGlobalIDString = T10000000000000000000001;
 			remoteInfo = SalahTimes;
 		};
+		C20000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A00000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = T20000000000000000000001;
+			remoteInfo = SalahTimesWidgets;
+		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		CF2000000000000000000001 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				B20000000000000000000009 /* SalahTimesWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		F10000000000000000000001 /* SalahTimesApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SalahTimesApp.swift; sourceTree = "<group>"; };
@@ -61,6 +91,14 @@
 		F10000000000000000000016 /* ar */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ar; path = Resources/ar.lproj/Localizable.strings; sourceTree = "<group>"; };
 		F10000000000000000000017 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = Resources/en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		F10000000000000000000018 /* ar */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ar; path = Resources/ar.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		F20000000000000000000001 /* SalahWidgetShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SalahWidgetShared.swift; sourceTree = "<group>"; };
+		F20000000000000000000002 /* SalahWidgetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SalahWidgetViews.swift; sourceTree = "<group>"; };
+		F20000000000000000000003 /* WidgetsGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetsGuideView.swift; sourceTree = "<group>"; };
+		F20000000000000000000004 /* SalahTimesWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SalahTimesWidgets.swift; sourceTree = "<group>"; };
+		F20000000000000000000005 /* SalahTimesWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SalahTimesWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		F20000000000000000000006 /* WidgetsInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = WidgetsInfo.plist; sourceTree = "<group>"; };
+		F20000000000000000000007 /* SalahTimes.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SalahTimes.entitlements; sourceTree = "<group>"; };
+		F20000000000000000000008 /* SalahTimesWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = SalahTimesWidgets.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -78,6 +116,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D20000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -85,7 +130,11 @@
 			isa = PBXGroup;
 			children = (
 				G10000000000000000000002 /* SalahTimes */,
+				G20000000000000000000002 /* SalahTimesWidgets */,
 				G10000000000000000000005 /* SalahTimesTests */,
+				F20000000000000000000006 /* WidgetsInfo.plist */,
+				F20000000000000000000007 /* SalahTimes.entitlements */,
+				F20000000000000000000008 /* SalahTimesWidgets.entitlements */,
 				G10000000000000000000006 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -95,6 +144,7 @@
 			children = (
 				F10000000000000000000001 /* SalahTimesApp.swift */,
 				G10000000000000000000003 /* Core */,
+				G20000000000000000000001 /* Shared */,
 				G10000000000000000000004 /* UI */,
 				F1000000000000000000000F /* Assets.xcassets */,
 				F10000000000000000000020 /* Localizable.strings */,
@@ -102,6 +152,23 @@
 				F10000000000000000000010 /* Info.plist */,
 			);
 			path = SalahTimes;
+			sourceTree = "<group>";
+		};
+		G20000000000000000000001 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				F20000000000000000000001 /* SalahWidgetShared.swift */,
+				F20000000000000000000002 /* SalahWidgetViews.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		G20000000000000000000002 /* SalahTimesWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				F20000000000000000000004 /* SalahTimesWidgets.swift */,
+			);
+			path = SalahTimesWidgets;
 			sourceTree = "<group>";
 		};
 		G10000000000000000000003 /* Core */ = {
@@ -126,6 +193,7 @@
 				F1000000000000000000000B /* QiblaView.swift */,
 				F1000000000000000000000C /* LocationView.swift */,
 				F1000000000000000000000D /* SettingsView.swift */,
+				F20000000000000000000003 /* WidgetsGuideView.swift */,
 				F1000000000000000000000E /* MainTabView.swift */,
 			);
 			path = UI;
@@ -144,6 +212,7 @@
 			children = (
 				F10000000000000000000011 /* SalahTimes.app */,
 				F10000000000000000000012 /* SalahTimesTests.xctest */,
+				F20000000000000000000005 /* SalahTimesWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -158,15 +227,34 @@
 				S10000000000000000000001 /* Sources */,
 				D10000000000000000000001 /* Frameworks */,
 				R10000000000000000000001 /* Resources */,
+				CF2000000000000000000001 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				TD2000000000000000000001 /* PBXTargetDependency */,
 			);
 			name = SalahTimes;
 			productName = SalahTimes;
 			productReference = F10000000000000000000011 /* SalahTimes.app */;
 			productType = "com.apple.product-type.application";
+		};
+		T20000000000000000000001 /* SalahTimesWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = L20000000000000000000001 /* Build configuration list for PBXNativeTarget "SalahTimesWidgets" */;
+			buildPhases = (
+				S20000000000000000000001 /* Sources */,
+				D20000000000000000000001 /* Frameworks */,
+				R20000000000000000000001 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = SalahTimesWidgets;
+			productName = SalahTimesWidgets;
+			productReference = F20000000000000000000005 /* SalahTimesWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 		T10000000000000000000002 /* SalahTimesTests */ = {
 			isa = PBXNativeTarget;
@@ -198,6 +286,9 @@
 					T10000000000000000000001 = {
 						CreatedOnToolsVersion = 16.0;
 					};
+					T20000000000000000000001 = {
+						CreatedOnToolsVersion = 16.0;
+					};
 					T10000000000000000000002 = {
 						CreatedOnToolsVersion = 16.0;
 						TestTargetID = T10000000000000000000001;
@@ -219,6 +310,7 @@
 			projectRoot = "";
 			targets = (
 				T10000000000000000000001 /* SalahTimes */,
+				T20000000000000000000001 /* SalahTimesWidgets */,
 				T10000000000000000000002 /* SalahTimesTests */,
 			);
 		};
@@ -232,6 +324,13 @@
 				B1000000000000000000000F /* Assets.xcassets in Resources */,
 				B10000000000000000000010 /* Localizable.strings in Resources */,
 				B10000000000000000000011 /* InfoPlist.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		R20000000000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -255,7 +354,22 @@
 				B1000000000000000000000B /* QiblaView.swift in Sources */,
 				B1000000000000000000000C /* LocationView.swift in Sources */,
 				B1000000000000000000000D /* SettingsView.swift in Sources */,
+				B20000000000000000000003 /* WidgetsGuideView.swift in Sources */,
+				B20000000000000000000001 /* SalahWidgetShared.swift in Sources */,
+				B20000000000000000000002 /* SalahWidgetViews.swift in Sources */,
 				B1000000000000000000000E /* MainTabView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		S20000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B20000000000000000000004 /* SalahTimesWidgets.swift in Sources */,
+				B20000000000000000000005 /* PrayerTimeCalculator.swift in Sources */,
+				B20000000000000000000006 /* HijriCalendarHelper.swift in Sources */,
+				B20000000000000000000007 /* SalahWidgetShared.swift in Sources */,
+				B20000000000000000000008 /* SalahWidgetViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -274,6 +388,11 @@
 			isa = PBXTargetDependency;
 			target = T10000000000000000000001 /* SalahTimes */;
 			targetProxy = C10000000000000000000001 /* PBXContainerItemProxy */;
+		};
+		TD2000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = T20000000000000000000001 /* SalahTimesWidgets */;
+			targetProxy = C20000000000000000000001 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -346,6 +465,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = SalahTimes.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 9VM9B8KX27;
@@ -369,6 +489,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = SalahTimes.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 9VM9B8KX27;
@@ -381,6 +502,58 @@
 				MARKETING_VERSION = 1.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.hisnulmuslimdua.prayers;
 				PRODUCT_NAME = SalahTimes;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		BC2000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = SalahTimesWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 9VM9B8KX27;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WidgetsInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Salah Times";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hisnulmuslimdua.prayers.debug.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		BC2000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = SalahTimesWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 9VM9B8KX27;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WidgetsInfo.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Salah Times";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.hisnulmuslimdua.prayers.widgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -451,6 +624,15 @@
 			buildConfigurations = (
 				BC0000000000000000000005 /* Debug */,
 				BC0000000000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		L20000000000000000000001 /* Build configuration list for PBXNativeTarget "SalahTimesWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BC2000000000000000000001 /* Debug */,
+				BC2000000000000000000002 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

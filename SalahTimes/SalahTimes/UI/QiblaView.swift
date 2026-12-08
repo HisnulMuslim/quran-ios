@@ -55,7 +55,7 @@ struct QiblaView: View {
     @State private var wasAligned = false
 
     var body: some View {
-        let colors = SalahColors.forScheme(colorScheme)
+        let colors = SalahColors.forTheme(store.settings.widgetTheme)
         let settings = store.settings
         let qiblaBearing = QiblaCalculator.bearingDegrees(
             latitude: settings.latitude,
@@ -76,127 +76,135 @@ struct QiblaView: View {
         let labelS = store.localized("compass_s")
         let labelW = store.localized("compass_w")
 
-        VStack {
-            // Top Toggle
-            Toggle(isOn: Binding(
-                get: { rotationEnabled && hasSensor },
-                set: { newValue in
-                    rotationEnabled = newValue
-                    if newValue { headingManager.start() } else { headingManager.stop() }
-                }
-            )) {
-                Text(store.localized("qibla_enable_rotation"))
-                    .font(.headline.weight(.regular))
-                    .foregroundStyle(colors.onBackground)
-            }
-            .disabled(!hasSensor)
-            .fixedSize()
-            .padding(.top, 12)
+        GeometryReader { proxy in
+            let dialSize = min(
+                290,
+                max(210, proxy.size.width - 48),
+                max(210, proxy.size.height - 190)
+            )
 
-            Spacer()
-
-            // Center Compass Dial
-            VStack(spacing: 12) {
-                ZStack {
-                    Canvas { ctx, size in
-                        let cx = size.width / 2
-                        let cy = size.height / 2
-                        let radius = min(size.width, size.height) * 0.39
-                        let strokeWidth: CGFloat = 9
-
-                        ctx.translateBy(x: cx, y: cy)
-                        ctx.rotate(by: .degrees(-effectiveAzimuth))
-                        ctx.translateBy(x: -cx, y: -cy)
-
-                        // Outer Ring
-                        let ringRect = CGRect(x: cx - radius, y: cy - radius, width: radius * 2, height: radius * 2)
-                        ctx.stroke(Path(ellipseIn: ringRect), with: .color(ringColor), lineWidth: strokeWidth)
-
-                        // North Pointer Triangle at 0°
-                        var northTri = Path()
-                        northTri.move(to: CGPoint(x: cx, y: cy - radius - strokeWidth * 1.45))
-                        northTri.addLine(to: CGPoint(x: cx - 10, y: cy - radius - strokeWidth * 0.25))
-                        northTri.addLine(to: CGPoint(x: cx + 10, y: cy - radius - strokeWidth * 0.25))
-                        northTri.closeSubpath()
-                        ctx.fill(northTri, with: .color(northColor))
-
-                        // Cardinal Letters inside Ring
-                        let textRadius = radius - 26
-                        let cardinals: [(String, Double, Color)] = [
-                            (labelN, 0, northColor),
-                            (labelE, 90, colors.onBackground),
-                            (labelS, 180, colors.onBackground),
-                            (labelW, 270, colors.onBackground)
-                        ]
-                        for (label, deg, c) in cardinals {
-                            let rad = (deg - 90) * .pi / 180.0
-                            let pt = CGPoint(x: cx + cos(rad) * textRadius, y: cy + sin(rad) * textRadius)
-                            let text = Text(label).font(.system(size: 20, weight: .bold)).foregroundColor(c)
-                            ctx.draw(text, at: pt, anchor: .center)
-                        }
-
-                        // Qibla Tick on Outer Ring
-                        let qRad = (qiblaBearing - 90) * .pi / 180.0
-                        let tickStart = CGPoint(
-                            x: cx + cos(qRad) * (radius + strokeWidth * 0.45),
-                            y: cy + sin(qRad) * (radius + strokeWidth * 0.45)
-                        )
-                        let tickEnd = CGPoint(
-                            x: cx + cos(qRad) * (radius + strokeWidth * 1.15),
-                            y: cy + sin(qRad) * (radius + strokeWidth * 1.15)
-                        )
-                        var tickPath = Path()
-                        tickPath.move(to: tickStart)
-                        tickPath.addLine(to: tickEnd)
-                        ctx.stroke(
-                            tickPath,
-                            with: .color(isAligned ? colors.primary : goldColor),
-                            style: StrokeStyle(lineWidth: 3, lineCap: .round)
-                        )
-
-                        // Upright 3D Isometric Kaaba on Outer Rim
-                        let markerDist = radius + 28
-                        let kx = cx + cos(qRad) * markerDist
-                        let ky = cy + sin(qRad) * markerDist
-
-                        ctx.translateBy(x: kx, y: ky)
-                        ctx.rotate(by: .degrees(effectiveAzimuth))
-                        drawIsometricKaaba(
-                            ctx: &ctx,
-                            size: 28,
-                            outlineColor: isAligned ? colors.primary : colors.onBackground,
-                            goldColor: goldColor
-                        )
+            VStack {
+                // Top Toggle
+                Toggle(isOn: Binding(
+                    get: { rotationEnabled && hasSensor },
+                    set: { newValue in
+                        rotationEnabled = newValue
+                        if newValue { headingManager.start() } else { headingManager.stop() }
                     }
-                    .frame(width: 290, height: 290)
+                )) {
+                    Text(store.localized("qibla_enable_rotation"))
+                        .font(.headline.weight(.regular))
+                        .foregroundStyle(colors.onBackground)
+                }
+                .disabled(!hasSensor)
+                .fixedSize()
+                .padding(.top, 12)
 
-                    VStack(spacing: 4) {
-                        Text("\(Int(qiblaBearing.rounded()))°")
-                            .font(.system(size: 36, weight: .light))
-                            .foregroundStyle(isAligned ? colors.primary : colors.onBackground)
-                        if isAligned {
-                            Text(store.localized("qibla_aligned"))
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(colors.primary)
+                Spacer()
+
+                // Center Compass Dial
+                VStack(spacing: 12) {
+                    ZStack {
+                        Canvas { ctx, size in
+                            let cx = size.width / 2
+                            let cy = size.height / 2
+                            let radius = min(size.width, size.height) * 0.39
+                            let strokeWidth: CGFloat = 9
+
+                            ctx.translateBy(x: cx, y: cy)
+                            ctx.rotate(by: .degrees(-effectiveAzimuth))
+                            ctx.translateBy(x: -cx, y: -cy)
+
+                            // Outer Ring
+                            let ringRect = CGRect(x: cx - radius, y: cy - radius, width: radius * 2, height: radius * 2)
+                            ctx.stroke(Path(ellipseIn: ringRect), with: .color(ringColor), lineWidth: strokeWidth)
+
+                            // North Pointer Triangle at 0°
+                            var northTri = Path()
+                            northTri.move(to: CGPoint(x: cx, y: cy - radius - strokeWidth * 1.45))
+                            northTri.addLine(to: CGPoint(x: cx - 10, y: cy - radius - strokeWidth * 0.25))
+                            northTri.addLine(to: CGPoint(x: cx + 10, y: cy - radius - strokeWidth * 0.25))
+                            northTri.closeSubpath()
+                            ctx.fill(northTri, with: .color(northColor))
+
+                            // Cardinal Letters inside Ring
+                            let textRadius = radius - 26
+                            let cardinals: [(String, Double, Color)] = [
+                                (labelN, 0, northColor),
+                                (labelE, 90, colors.onBackground),
+                                (labelS, 180, colors.onBackground),
+                                (labelW, 270, colors.onBackground)
+                            ]
+                            for (label, deg, c) in cardinals {
+                                let rad = (deg - 90) * .pi / 180.0
+                                let pt = CGPoint(x: cx + cos(rad) * textRadius, y: cy + sin(rad) * textRadius)
+                                let text = Text(label).font(.system(size: 20, weight: .bold)).foregroundColor(c)
+                                ctx.draw(text, at: pt, anchor: .center)
+                            }
+
+                            // Qibla Tick on Outer Ring
+                            let qRad = (qiblaBearing - 90) * .pi / 180.0
+                            let tickStart = CGPoint(
+                                x: cx + cos(qRad) * (radius + strokeWidth * 0.45),
+                                y: cy + sin(qRad) * (radius + strokeWidth * 0.45)
+                            )
+                            let tickEnd = CGPoint(
+                                x: cx + cos(qRad) * (radius + strokeWidth * 1.15),
+                                y: cy + sin(qRad) * (radius + strokeWidth * 1.15)
+                            )
+                            var tickPath = Path()
+                            tickPath.move(to: tickStart)
+                            tickPath.addLine(to: tickEnd)
+                            ctx.stroke(
+                                tickPath,
+                                with: .color(isAligned ? colors.primary : goldColor),
+                                style: StrokeStyle(lineWidth: 3, lineCap: .round)
+                            )
+
+                            // Upright 3D Isometric Kaaba on Outer Rim
+                            let markerDist = radius + 28
+                            let kx = cx + cos(qRad) * markerDist
+                            let ky = cy + sin(qRad) * markerDist
+
+                            ctx.translateBy(x: kx, y: ky)
+                            ctx.rotate(by: .degrees(effectiveAzimuth))
+                            drawIsometricKaaba(
+                                ctx: &ctx,
+                                size: 28,
+                                outlineColor: isAligned ? colors.primary : colors.onBackground,
+                                goldColor: goldColor
+                            )
+                        }
+                        .frame(width: dialSize, height: dialSize)
+
+                        VStack(spacing: 4) {
+                            Text("\(Int(qiblaBearing.rounded()))°")
+                                .font(.system(size: 36, weight: .light))
+                                .foregroundStyle(isAligned ? colors.primary : colors.onBackground)
+                            if isAligned {
+                                Text(store.localized("qibla_aligned"))
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(colors.primary)
+                            }
                         }
                     }
+
+                    Text(store.localizedFormat("qibla_bearing_from_north", Int(qiblaBearing.rounded())))
+                        .font(.subheadline)
+                        .foregroundStyle(colors.onSurfaceVariant)
                 }
 
-                Text(store.localizedFormat("qibla_bearing_from_north", Int(qiblaBearing.rounded())))
-                    .font(.subheadline)
+                Spacer()
+
+                Text(hasSensor ? store.localized("qibla_compass_warning") : store.localized("qibla_no_sensor"))
+                    .font(.caption)
                     .foregroundStyle(colors.onSurfaceVariant)
+                    .multilineTextAlignment(.center)
+                    .padding(.bottom, 12)
             }
-
-            Spacer()
-
-            Text(hasSensor ? store.localized("qibla_compass_warning") : store.localized("qibla_no_sensor"))
-                .font(.caption)
-                .foregroundStyle(colors.onSurfaceVariant)
-                .multilineTextAlignment(.center)
-                .padding(.bottom, 12)
+            .padding(.horizontal, 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .padding(.horizontal, 24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(colors.background)
         .onAppear {
             if rotationEnabled { headingManager.start() }

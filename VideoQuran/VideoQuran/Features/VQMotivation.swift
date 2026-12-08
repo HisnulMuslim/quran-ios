@@ -95,15 +95,23 @@ enum VQMilestones {
         let named: [(String, Int, Int)] = [
             ("Ayat al-Kursi", 2, 255),
             ("the end of Al-Baqarah", 2, 286),
+            ("the end of Al ‘Imran", 3, 200),
+            ("Surah Yusuf", 12, 1),
+            ("Surah Al-Isra", 17, 1),
             ("Surah Al-Kahf", 18, 1),
+            ("Surah Maryam", 19, 1),
+            ("Surah As-Sajdah", 32, 1),
             ("Surah Ya-Sin", 36, 1),
+            ("Surah Al-Fath", 48, 1),
             ("Surah Ar-Rahman", 55, 1),
             ("Surah Al-Waqi’ah", 56, 1),
+            ("Surah Al-Jumu‘ah", 62, 1),
             ("Surah Al-Mulk", 67, 1),
             ("Juz’ ‘Amma", 78, 1),
             ("the end of the Qur’an", 114, 6),
         ]
         var result = named.compactMap { title, sura, ayah in page(sura, ayah).map { VQLandmark(title: title, page: $0, isNamed: true) } }
+        result.append(VQLandmark(title: "a quarter of the Qur’an", page: VQKhatmahEngine.totalPages / 4, isNamed: true))
         result.append(VQLandmark(title: "the halfway point of the Qur’an", page: VQKhatmahEngine.totalPages / 2, isNamed: true))
         for juz in repository.quran.juzs where juz.juzNumber > 1 && juz.juzNumber != 30 {
             result.append(VQLandmark(title: "Juz’ \(juz.juzNumber)", page: juz.page.pageNumber, isNamed: false))
@@ -151,6 +159,11 @@ struct VQVirtue {
         VQVirtue(sura: 114, ayahs: nil, line: "Al-Falaq and An-Nas: ayahs the like of which have never been seen · Muslim 814"),
         VQVirtue(sura: 2, ayahs: nil, line: "Shaytan flees from the house in which Surah Al-Baqarah is recited · Muslim 780"),
         VQVirtue(sura: 3, ayahs: nil, line: "Al-Baqarah and Al ‘Imran come on the Day of Resurrection like two clouds shading their companions · Muslim 804"),
+        VQVirtue(sura: 17, ayahs: nil, line: "The Prophet ﷺ would not sleep until he recited Al-Isra and Az-Zumar · Tirmidhi 2920"),
+        VQVirtue(sura: 39, ayahs: nil, line: "The Prophet ﷺ would not sleep until he recited Al-Isra and Az-Zumar · Tirmidhi 2920"),
+        VQVirtue(sura: 32, ayahs: nil, line: "As-Sajdah: the Prophet ﷺ used to recite it in Fajr on Friday · Bukhari 891"),
+        VQVirtue(sura: 48, ayahs: nil, line: "Al-Fath: “A surah was revealed to me tonight that is dearer to me than all the sun rises upon” · Bukhari 4177"),
+        VQVirtue(sura: 62, ayahs: nil, line: "Al-Jumu‘ah: the Prophet ﷺ used to recite it in the Friday prayer · Muslim 877"),
     ]
 
     func contains(_ verse: AyahNumber) -> Bool {

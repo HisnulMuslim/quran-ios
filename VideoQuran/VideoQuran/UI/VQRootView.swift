@@ -117,8 +117,9 @@ struct VQRootView: View {
         switch env["VQ_SHEET"] {
         case "saved": router.sheet = .saved
         case "jump": router.sheet = .jump(nil)
-        case "settings": router.sheet = .settings(.general, readerTitle: false)
-        case "reading": router.sheet = .settings(.reading, readerTitle: true)
+        case "settings": router.openHomeSettings()
+        case "about": router.openAbout()
+        case "reading": router.sheet = .readerSettings
         case "translations": router.sheet = .translations
         case "khatmah": router.sheet = .khatmah
         case "journal": router.openJournal()
@@ -184,8 +185,8 @@ struct VQSheetContent: View {
     var body: some View {
         Group {
             switch sheet {
-            case .settings(let tab, let readerTitle):
-                VQSettingsSheet(initialTab: tab, readerTitle: readerTitle)
+            case .readerSettings:
+                VQSettingsSheet()
             case .translations:
                 VQTranslationsSheet()
             case .saved:
@@ -194,10 +195,6 @@ struct VQSheetContent: View {
                 VQSaveTagSheet(verses: verses)
             case .jump(let current):
                 VQJumpSheet(current: current)
-            case .aboutUs:
-                VQAboutSheet(kind: .us)
-            case .aboutSources:
-                VQAboutSheet(kind: .sources)
             case .khatmah:
                 VQKhatmahSheet()
             case .journal:

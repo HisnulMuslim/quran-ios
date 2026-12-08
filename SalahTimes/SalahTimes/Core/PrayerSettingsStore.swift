@@ -6,6 +6,9 @@
 import Foundation
 import Observation
 import SwiftUI
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
 
 enum AppThemeMode: String, CaseIterable, Identifiable {
     case dark
@@ -67,6 +70,8 @@ struct PrayerSettings: Equatable {
     var soundEnabled: Bool
     var language: AppLanguage
     var themeMode: AppThemeMode
+    var widgetTheme: SalahWidgetTheme = .charcoal
+    var hijriStartsAtMaghrib: Bool = true
 
     var timeZone: TimeZone {
         TimeZone(identifier: timeZoneId) ?? .current
@@ -100,6 +105,8 @@ final class PrayerSettingsStore {
         static let soundEnabled = "st_sound_enabled"
         static let language = "st_language"
         static let themeMode = "st_theme_mode"
+        static let widgetTheme = "st_widget_theme"
+        static let hijriStartsAtMaghrib = "st_hijri_starts_at_maghrib"
     }
 
     private let defaults: UserDefaults
@@ -110,9 +117,30 @@ final class PrayerSettingsStore {
         }
     }
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = SalahWidgetConfig.sharedDefaults) {
+        if defaults !== UserDefaults.standard {
+            Self.migrateStandardDefaultsIfNeeded(to: defaults)
+        }
         self.defaults = defaults
         self.settings = Self.load(from: defaults)
+    }
+
+    private static func migrateStandardDefaultsIfNeeded(to shared: UserDefaults) {
+        let marker = "st_migrated_to_group_v1"
+        guard !shared.bool(forKey: marker) else { return }
+        let std = UserDefaults.standard
+        let keysToCopy = [
+            Keys.cityName, Keys.latitude, Keys.longitude, Keys.timeZoneId,
+            Keys.isFromDevice, Keys.autoUpdateLocation, Keys.calcMethod, Keys.asrMadhab,
+            Keys.hijriOffset, Keys.notificationsEnabled, Keys.mutedPrayers,
+            Keys.iqamaEnabled, Keys.soundEnabled, Keys.language, Keys.themeMode, Keys.widgetTheme, Keys.hijriStartsAtMaghrib,
+        ] + PrayerSlot.obligatorySlots.map { Keys.iqamaPrefix + $0.rawValue }
+        for key in keysToCopy where shared.object(forKey: key) == nil {
+            if let value = std.object(forKey: key) {
+                shared.set(value, forKey: key)
+            }
+        }
+        shared.set(true, forKey: marker)
     }
 
     var activeLocale: Locale {
@@ -192,6 +220,10 @@ final class PrayerSettingsStore {
         }
         let soundEnabled = d.object(forKey: Keys.soundEnabled) != nil ? d.bool(forKey: Keys.soundEnabled) : true
         let themeMode = AppThemeMode(rawValue: d.string(forKey: Keys.themeMode) ?? "") ?? .dark
+        let widgetTheme = SalahWidgetTheme(rawValue: d.string(forKey: Keys.widgetTheme) ?? "") ?? .charcoal
+        let hijriStartsAtMaghrib = d.object(forKey: Keys.hijriStartsAtMaghrib) != nil
+            ? d.bool(forKey: Keys.hijriStartsAtMaghrib)
+            : true
 
         return PrayerSettings(
             cityName: cityName,
@@ -209,7 +241,9 @@ final class PrayerSettingsStore {
             iqamaMinutes: iqamaMap,
             soundEnabled: soundEnabled,
             language: language,
-            themeMode: themeMode
+            themeMode: themeMode,
+            widgetTheme: widgetTheme,
+            hijriStartsAtMaghrib: hijriStartsAtMaghrib
         )
     }
 
@@ -232,5 +266,10 @@ final class PrayerSettingsStore {
         defaults.set(s.soundEnabled, forKey: Keys.soundEnabled)
         defaults.set(s.language.rawValue, forKey: Keys.language)
         defaults.set(s.themeMode.rawValue, forKey: Keys.themeMode)
+        defaults.set(s.widgetTheme.rawValue, forKey: Keys.widgetTheme)
+        defaults.set(s.hijriStartsAtMaghrib, forKey: Keys.hijriStartsAtMaghrib)
+        #if canImport(WidgetKit)
+        WidgetCenter.shared.reloadAllTimelines()
+        #endif
     }
 }
